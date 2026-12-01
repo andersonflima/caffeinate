@@ -104,7 +104,7 @@ fn run_listener() {
             eprintln!("caffeinate: CreateWindowExW failed");
             return;
         }
-        if RegisterPowerSettingNotification(hwnd, &GUID_LIDSWITCH_STATE_CHANGE, DEVICE_NOTIFY_WINDOW_HANDLE).is_null() {
+        if RegisterPowerSettingNotification(hwnd, &GUID_LIDSWITCH_STATE_CHANGE, DEVICE_NOTIFY_WINDOW_HANDLE) == 0 {
             eprintln!("caffeinate: RegisterPowerSettingNotification failed");
             return;
         }
