@@ -12,9 +12,12 @@ pub mod importer;
 #[cfg(feature = "ipc")]
 pub mod ipc;
 pub mod pause;
+pub mod popover;
+pub mod programs;
 pub mod rule;
 pub mod snapshot;
 pub mod status;
+pub mod terminals;
 
 pub use command::{Command, Response};
 pub use config::{AppConfig, ConfigStore};

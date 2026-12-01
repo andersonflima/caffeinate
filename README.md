@@ -19,12 +19,15 @@
 <p align="center"><a href="#português">Português</a> · <a href="#english">English</a></p>
 
 <p align="center">
-  <img src="docs/images/menu-light.png" alt="Menu do Caffeinate na barra de menus (tema claro)" width="300">
-  <img src="docs/images/menu-dark.png" alt="Menu do Caffeinate na barra de menus (tema escuro)" width="300">
+  <img src="docs/images/popover-light.png" alt="Painel do Caffeinate na barra de menus, tema claro: regras com o status Mantendo acordado agora ou Aguardando abrir" width="300">
+  <img src="docs/images/popover-dark.png" alt="Painel do Caffeinate, tema escuro" width="300">
 </p>
 <p align="center">
-  <img src="docs/images/rules-light.png" alt="Janela de regras (tema claro)" width="420">
-  <img src="docs/images/rules-dark.png" alt="Janela de regras (tema escuro)" width="420">
+  <img src="docs/images/rules-light.png" alt="Janela de regras, tema claro" width="420">
+  <img src="docs/images/rules-dark.png" alt="Janela de regras, tema escuro" width="420">
+</p>
+<p align="center">
+  <img src="docs/images/picker-light.png" alt="Escolha de Programa do terminal: o que roda agora nos terminais e sugestões" width="420">
 </p>
 
 > **Caffeinate não é o `caffeinate` da Apple.** É um app gráfico independente, multiplataforma, sem relação com a ferramenta de linha de comando `/usr/bin/caffeinate` do macOS — e não a chama. O executável se chama `caffeinate-tray` e a CLI, `caffeinatectl`, justamente para nunca sombrear a ferramenta do sistema.
@@ -42,8 +45,8 @@ Por que não o `caffeinate -di` do terminal? Porque ele precisa ser lembrado, mo
 ### Recursos
 
 - Ícone na barra de menus (macOS) / bandeja (Windows, Linux) com três estados: xícara com vapor (segurando), xícara vazia (nada segurando), xícara com pausa (pausado/desativado).
-- Regras por **app** (escolha entre os apps abertos, os instalados ou pelo seletor de arquivo) e por **processo de linha de comando** (nome do executável).
-- Por regra: **também a tela** (impede o descanso de tela), **só na tomada**, e para processos **só com terminal** (ignora daemons com o mesmo nome).
+- Regras por **app** (escolha entre os apps abertos, os instalados ou pelo seletor de arquivo) e por **programa do terminal**: o Caffeinate mostra o que está rodando agora nos seus terminais (Claude Code, Codex, builds, downloads…) e você adiciona com um clique — sem precisar saber o nome do executável.
+- Por regra: **também a tela** (impede o descanso de tela), **só na tomada**, e para programas do terminal **só com terminal** (ignora daemons com o mesmo nome).
 - **Nunca impedir com a tampa fechada** (ligado por padrão): com a tampa fechada nada é segurado — dá para guardar o notebook na mochila.
 - **Pausar** por 30 min, 1 h ou até amanhã às 7h; **Ativado** liga/desliga tudo.
 - **Abrir ao iniciar sessão**, instância única, interface em português ou inglês conforme o sistema.
@@ -58,7 +61,7 @@ Por que não o `caffeinate -di` do terminal? Porque ele precisa ser lembrado, mo
 | Manter acordado | Asserções IOKit `PreventUserIdleSystemSleep` / `PreventUserIdleDisplaySleep` | `SetThreadExecutionState(ES_SYSTEM_REQUIRED \| ES_DISPLAY_REQUIRED)` | Inibidor do logind (`idle`) e `org.freedesktop.ScreenSaver.Inhibit` (tela) |
 | Tampa fechada | IOKit `AppleClamshellState` | notificação `GUID_LIDSWITCH_STATE_CHANGE` | propriedade `LidClosed` do logind |
 | Na tomada | IOPS (fonte de energia ativa) | `GetSystemPowerStatus` | `/sys/class/power_supply` (`Mains`) |
-| Apps/processos | lista de processos + bundle id | lista de processos (caminho do `.exe`) | lista de processos + `/proc/<pid>/stat` (TTY) |
+| Apps/programas | lista de processos + bundle id + TTY | lista de processos (caminho do `.exe`) + console/shell de origem | lista de processos + `/proc/<pid>/stat` (TTY) |
 
 O estado é reavaliado a cada 2 s (a lista de processos, no máximo a cada 4 s). Nenhum processo filho é criado: as asserções pertencem ao próprio app, então se ele fechar ou cair, o sistema as solta.
 
@@ -89,7 +92,9 @@ cargo install --path crates/caffeinatectl   # a CLI
 
 ### Uso
 
-#### Menu
+#### Painel da barra de menus
+
+Clique no ícone para abrir o painel (no Linux: item **Abrir Caffeinate** do menu da bandeja). Marcar e desmarcar regras ou o **Ativado** não fecha o painel — dá para alternar várias seguidas; ele fecha ao clicar fora, com **Esc**, em **Regras…**, **Sair** ou numa pausa. Setas ↑/↓ navegam pelos controles.
 
 | Item | O que faz |
 |---|---|
@@ -97,10 +102,10 @@ cargo install --path crates/caffeinatectl   # a CLI
 | **Ativado** | Liga/desliga tudo. Desligado, nada é segurado. |
 | **Retomar agora** | Aparece só durante uma pausa. |
 | **Pausar por 30 min / 1 h / até amanhã (7h)** | Solta tudo até o horário; depois volta sozinho. |
-| **Regras** | Liga/desliga cada regra direto no menu. |
+| **Regras** | Liga/desliga cada regra. Cada uma mostra seu estado: **Mantendo acordado agora** (está impedindo o repouso), **Aguardando abrir** (ativa, mas o app/programa não está rodando) ou **Rodando, mas sem segurar agora** (pausa, tampa fechada ou bateria). Passe o mouse para a explicação. |
 | **Regras…** | Abre a janela de regras. |
 | **Abrir ao iniciar sessão** | Inicia o app no login. |
-| **Sobre o Caffeinate** / **Sair** | Sair solta todas as asserções. |
+| **Sair** | Solta todas as asserções e fecha o app. **Sobre o Caffeinate** fica no menu do botão direito. |
 
 #### Regras e ajustes
 
@@ -108,7 +113,12 @@ Na janela **Regras…**:
 
 - **App em execução** — lista os apps abertos (e os instalados), com busca.
 - **Escolher app…** — seletor de arquivo (`.app` no macOS, `.exe`/atalho do Menu Iniciar no Windows, executável no Linux).
-- **Processo…** — nome do executável, sem caminho (ex.: `claude`, `codex`, `ffmpeg`). Confira o nome com `pgrep -x <nome>` (macOS/Linux) ou no Gerenciador de Tarefas.
+- **Programa do terminal** — mantém o computador acordado enquanto um programa roda no terminal, como o Claude Code ou um build:
+  - **Rodando agora nos terminais**: o que está aberto nos seus terminais, com nome amigável, em qual terminal e quantos processos. Clique em **Adicionar**.
+  - **Sugestões**: Agentes de IA (Claude Code, Codex, Gemini CLI, Devin, Aider, Cursor Agent), Builds e compilações (Cargo, npm, pnpm, Yarn, make, Gradle, Xcode build, Go, Docker) e Downloads e servidores (SSH, rsync, curl, wget, Git, FFmpeg, yt-dlp) — dá para adicionar mesmo que não estejam rodando agora. Um ponto verde indica que já estão rodando.
+  - **Digitar o nome do programa** (recolhido, para casos avançados): valida o nome e mostra ao vivo "Rodando agora: 2" ou "Não encontrado agora — a regra vale quando ele abrir".
+
+Cada regra aparece em linguagem simples — "Enquanto o Claude Code estiver rodando" — com um ponto verde quando está ativa agora.
 
 Opções de cada regra:
 
@@ -117,9 +127,11 @@ Opções de cada regra:
 | interruptor | Regra ativa ou não. |
 | **Também a tela** | Além do sistema, impede que a tela apague. |
 | **Só na tomada** | Na bateria a regra fica em espera. |
-| **Só com terminal** (processos; macOS/Linux) | Só conta processos ligados a um terminal — ignora daemons em segundo plano com o mesmo nome. No Windows não se aplica. |
+| **Só com terminal** (programas do terminal) | Só conta processos abertos num terminal — ignora daemons em segundo plano com o mesmo nome. No Windows vale para o que foi aberto no Windows Terminal, no console ou num shell. |
 
-Ajustes gerais: **Ativado**, **Nunca impedir com a tampa fechada** e **Abrir ao iniciar sessão**.
+- **Qualquer terminal** — vale para qualquer emulador de terminal conhecido (Terminal, iTerm2, Ghostty, Warp, kitty, Alacritty, WezTerm, Hyper, Tabby, Rio; Windows Terminal, PowerShell, Prompt de Comando; GNOME Terminal, Konsole, Ptyxis, Xfce Terminal, Tilix, Terminator, foot, xterm) e mostra qual está aberto: "Mantendo acordado: Ghostty". Fica nas sugestões de **Programa do terminal** e é sugerida quando você adiciona um app de terminal específico (uma regra de app "Terminal" vale só para o Terminal da Apple).
+
+Ajustes gerais: **Ativado**, **Nunca impedir com a tampa fechada**, **Abrir ao iniciar sessão** e **Idioma** (Sistema, Português, English — "Sistema" segue o idioma preferido do macOS/Windows/Linux).
 
 #### `caffeinatectl`
 
@@ -190,24 +202,26 @@ Em scripts que dormem o Mac de propósito (`pmset sleepnow`), rode `caffeinatect
 | Windows | `%APPDATA%\Caffeinate\rules.json` |
 | Linux | `$XDG_CONFIG_HOME/Caffeinate/rules.json` (normalmente `~/.config/Caffeinate/rules.json`) |
 
-Ao lado fica o `status.json` (último estado, escrito pelo app). Exemplo comentado (o JSON real não aceita comentários; veja [`examples/rules.example.json`](examples/rules.example.json)):
+Ao lado fica o `status.json` (último estado, escrito pelo app). A variável de ambiente `CAFFEINATE_DATA_DIR` troca esse diretório (testes, uso portátil). Exemplo comentado (o JSON real não aceita comentários; veja [`examples/rules.example.json`](examples/rules.example.json)):
 
 ```jsonc
 {
   "enabled": true,                // Ativado
   "neverWithLidClosed": true,     // Nunca impedir com a tampa fechada
   "pausedUntil": "2026-12-01T14:30:00-03:00",  // opcional: pausa em andamento
+  "language": "pt",               // opcional: "pt" ou "en"; ausente = idioma do sistema
   "rules": [
     { "kind": "app", "name": "Terminal", "bundleID": "com.apple.Terminal",
       "preventDisplaySleep": true },                       // também a tela
     { "kind": "app", "name": "Code", "appPath": "C:\\Program Files\\Microsoft VS Code\\Code.exe" },
     { "kind": "process", "processName": "claude" },        // só com terminal (padrão)
-    { "kind": "process", "processName": "ffmpeg", "requireTerminal": false, "onlyOnAC": true }
+    { "kind": "process", "processName": "ffmpeg", "requireTerminal": false, "onlyOnAC": true },
+    { "kind": "anyTerminal" }                               // Qualquer terminal
   ]
 }
 ```
 
-Só `kind` é obrigatório; o resto tem padrão (`enabled: true`, `requireTerminal: true`, demais `false`). Regras de app casam pelo `bundleID` (macOS) ou pelo `appPath` (o executável, ou qualquer processo dentro do `.app`).
+Programas rodados por interpretadores (`node …/gemini`, `python3 -m pip`) casam pelo nome do programa (`gemini`, `pip`). Só `kind` é obrigatório; o resto tem padrão (`enabled: true`, `requireTerminal: true`, demais `false`). Regras de app casam pelo `bundleID` (macOS) ou pelo `appPath` (o executável, ou qualquer processo dentro do `.app`).
 
 ### Perguntas frequentes
 
@@ -260,8 +274,8 @@ You define **rules** — "while Terminal is open", "while a `claude` process run
 ### Features
 
 - Menu-bar (macOS) / tray (Windows, Linux) icon with three states: steaming cup (holding), plain cup (idle), cup with pause bars (paused/disabled); template/light/dark variants.
-- **App** rules (pick from running apps, installed apps or a file picker) and **command-line process** rules (executable name).
-- Per rule: **Display too**, **AC power only**, and for processes **Terminal only** (ignores background daemons with the same name).
+- **App** rules (pick from running apps, installed apps or a file picker) and **terminal program** rules: Caffeinate lists what is running in your terminals right now (Claude Code, Codex, builds, downloads…) and you add it with one click — no executable names needed.
+- Per rule: **Display too**, **AC power only**, and for terminal programs **Terminal only** (ignores background daemons with the same name).
 - **Never hold with the lid closed** (on by default).
 - **Pause** for 30 min, 1 h or until tomorrow 7 AM; **Enabled** master switch.
 - **Open at login**, single instance, Portuguese or English UI from the system locale.
@@ -276,7 +290,7 @@ You define **rules** — "while Terminal is open", "while a `claude` process run
 | Keep awake | IOKit assertions `PreventUserIdleSystemSleep` / `PreventUserIdleDisplaySleep` | `SetThreadExecutionState(ES_SYSTEM_REQUIRED \| ES_DISPLAY_REQUIRED)` | logind `idle` inhibitor and `org.freedesktop.ScreenSaver.Inhibit` (display) |
 | Lid closed | IOKit `AppleClamshellState` | `GUID_LIDSWITCH_STATE_CHANGE` notification | logind `LidClosed` property |
 | On AC | IOPS providing power source | `GetSystemPowerStatus` | `/sys/class/power_supply` (`Mains`) |
-| Apps/processes | process table + bundle id | process table (`.exe` path) | process table + `/proc/<pid>/stat` (TTY) |
+| Apps/programs | process table + bundle id + TTY | process table (`.exe` path) + originating console/shell | process table + `/proc/<pid>/stat` (TTY) |
 
 State is re-evaluated every 2 s (process table at most every 4 s). No child processes: the assertions belong to the app itself, so the OS drops them if it quits or crashes. Decision order: **disabled** → **paused** → **lid closed** → rules (AC-only rules wait for AC).
 
@@ -296,8 +310,10 @@ Build from source: see [CONTRIBUTING.md](CONTRIBUTING.md), then `npm ci && npx t
 
 ### Usage
 
-- **Menu:** status line, **Enabled**, **Resume now** (while paused), **Pause for 30 min / 1 h / until tomorrow (7 AM)**, per-rule toggles, **Rules…**, **Open at login**, **About**, **Quit** (quitting releases everything).
-- **Rules window:** **Running app** (searchable list of running and installed apps), **Choose app…** (file picker), **Process…** (executable name, e.g. `claude`). Per-rule switch plus **Display too**, **AC power only**, **Terminal only** (processes, macOS/Linux). General: **Enabled**, **Never hold with the lid closed**, **Open at login**.
+- **Panel:** click the icon (Linux: tray menu → **Open Caffeinate**). Toggling rules or **Enabled** keeps it open so you can change several in a row; it closes on outside click, **Esc**, **Rules…**, **Quit** or a pause. Shows a summary line, **Enabled**, pauses, each rule with its status — **Keeping awake now**, **Waiting**, or **Running, but not holding now** (paused, lid closed, on battery) — **Open at login** and **Quit**. **About** is in the right-click menu.
+- **Any terminal** rule: matches any known terminal emulator on each OS and names the one running ("Keeping awake: Ghostty"); suggested when you add a specific terminal app.
+- **Language**: System / Português / English in the rules window.
+- **Rules window:** **Running app** (searchable list of running and installed apps), **Choose app…** (file picker), **Terminal program** — programs running in your terminals now with friendly names, the terminal they run in and the process count; one-click **Suggestions** (AI agents, Builds and compiles, Downloads and servers); and a collapsed **Type the program name** with validation and live feedback. Rules read as "While Claude Code is running" with a live status dot. Per-rule switch plus **Display too**, **AC power only**, **Terminal only**. General: **Enabled**, **Never hold with the lid closed**, **Open at login**.
 - **CLI:** `caffeinatectl status [--json] | pause [MIN|tomorrow] | resume | on | off | import FILE | simulate lid|power …`. Talks to the app over a local socket (named pipe on Windows); with the app closed, `pause/resume/on/off` edit `rules.json`. Exit code 3 = app not running.
 - **URL scheme:** `caffeinate://pause?minutes=45`, `caffeinate://pause?until=tomorrow`, `caffeinate://resume`, `caffeinate://on`, `caffeinate://off` (only these, since any web page can open a link).
 - **Automation recipes:** see the cron, launchd and Task Scheduler examples in the Portuguese section above — the commands are the same.

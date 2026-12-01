@@ -101,10 +101,7 @@ fn tri(value: &str, yes: &str, no: &str) -> Result<Option<bool>, String> {
 
 fn report(response: &Response, json: bool) -> ExitCode {
     if json {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(response).unwrap_or_default()
-        );
+        println!("{}", serde_json::to_string_pretty(response).unwrap_or_default());
     } else {
         if !response.message.is_empty() {
             println!("{}", response.message);
@@ -124,12 +121,7 @@ fn print_status(s: &StatusReport) {
     println!("{}", s.summary);
     println!(
         "  enabled={} paused={} holding: system={} display={} lid_closed={} on_ac={}",
-        s.enabled,
-        s.paused,
-        s.holding_system_sleep,
-        s.holding_display_sleep,
-        s.lid_closed,
-        s.on_ac_power
+        s.enabled, s.paused, s.holding_system_sleep, s.holding_display_sleep, s.lid_closed, s.on_ac_power
     );
     if let Some(until) = s.paused_until {
         println!("  paused_until={until}");
@@ -154,12 +146,8 @@ fn offline(command: Command, json: bool) -> Result<ExitCode, String> {
             }
             return Ok(ExitCode::from(3));
         }
-        Command::Pause { minutes } => {
-            config.paused_until = Some(now + Duration::minutes(i64::from(minutes)))
-        }
-        Command::PauseUntilTomorrow => {
-            config.paused_until = Some(PauseOption::UntilTomorrowMorning.end(now))
-        }
+        Command::Pause { minutes } => config.paused_until = Some(now + Duration::minutes(i64::from(minutes))),
+        Command::PauseUntilTomorrow => config.paused_until = Some(PauseOption::UntilTomorrowMorning.end(now)),
         Command::Resume => config.paused_until = None,
         Command::Enable => config.enabled = true,
         Command::Disable => config.enabled = false,

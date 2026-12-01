@@ -8,8 +8,10 @@ pub struct ObservedProcess {
     pub name: String,
     /// Full executable path, when the OS exposes it.
     pub exe: Option<String>,
-    /// Attached to a controlling terminal (always true on Windows).
+    /// Attached to a terminal (TTY on macOS/Linux, console ancestry on Windows).
     pub has_terminal: bool,
+    /// For interpreters, the program they run (`node …/gemini` -> `gemini`).
+    pub script: Option<String>,
 }
 
 impl ObservedProcess {
@@ -18,7 +20,13 @@ impl ObservedProcess {
             name: name.to_owned(),
             exe: None,
             has_terminal,
+            script: None,
         }
+    }
+
+    pub fn with_script(mut self, script: &str) -> Self {
+        self.script = Some(script.to_owned());
+        self
     }
 
     pub fn with_exe(mut self, exe: &str) -> Self {

@@ -81,12 +81,7 @@ impl Worker {
 }
 
 fn run(rx: Receiver<Message>, lang: Lang, shared: Arc<Mutex<View>>, on_change: impl Fn(&View)) {
-    let mut controller = Controller::new(
-        ConfigStore::default_store(),
-        OsKeepAwake::new(),
-        OsSensors::new(),
-        lang,
-    );
+    let mut controller = Controller::new(ConfigStore::default_store(), OsKeepAwake::new(), OsSensors::new(), lang);
     let publish = |controller: &Controller<OsKeepAwake, OsSensors>, force: bool| {
         let view = View::build(controller, now_local());
         let mut current = shared.lock().unwrap_or_else(|e| e.into_inner());
@@ -105,9 +100,7 @@ fn run(rx: Receiver<Message>, lang: Lang, shared: Arc<Mutex<View>>, on_change: i
                 controller.sensors_mut().invalidate();
                 let response = match command {
                     Command::Import { path, options } => match std::fs::read_to_string(&path) {
-                        Ok(text) => {
-                            controller.import_with(&text, options, resolve_executable, now_local())
-                        }
+                        Ok(text) => controller.import_with(&text, options, resolve_executable, now_local()),
                         Err(e) => Response {
                             ok: false,
                             message: format!("{path}: {e}"),

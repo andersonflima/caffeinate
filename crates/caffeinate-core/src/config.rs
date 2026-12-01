@@ -33,6 +33,9 @@ pub struct AppConfig {
     pub paused_until: Option<OffsetDateTime>,
     #[serde(default)]
     pub rules: Vec<Rule>,
+    /// Interface language: `"pt"`, `"en"` or absent to follow the system.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
 }
 
 impl Default for AppConfig {
@@ -43,6 +46,7 @@ impl Default for AppConfig {
             never_with_lid_closed: true,
             paused_until: None,
             rules: Vec::new(),
+            language: None,
         }
     }
 }
@@ -65,6 +69,15 @@ impl AppConfig {
         let mut config: AppConfig = serde_json::from_str(json)?;
         config.rules = config.rules.into_iter().map(Rule::normalized).collect();
         Ok(config)
+    }
+
+    /// True when some rule in `json` has no `id` (hand-written). Such files
+    /// are saved back right after loading so ids stay stable across reloads.
+    pub fn json_lacks_ids(json: &str) -> bool {
+        serde_json::from_str::<serde_json::Value>(json)
+            .ok()
+            .and_then(|v| v.get("rules").and_then(|r| r.as_array()).cloned())
+            .is_some_and(|rules| rules.iter().any(|r| r.get("id").is_none()))
     }
 }
 
@@ -89,7 +102,11 @@ impl ConfigStore {
 
     /// `~/Library/Application Support/Caffeinate` (macOS), `%APPDATA%\Caffeinate`
     /// (Windows), `$XDG_CONFIG_HOME/Caffeinate` (Linux).
+    /// `CAFFEINATE_DATA_DIR` overrides it (tests, screenshots, portable use).
     pub fn default_dir() -> PathBuf {
+        if let Some(dir) = std::env::var_os("CAFFEINATE_DATA_DIR").filter(|d| !d.is_empty()) {
+            return PathBuf::from(dir);
+        }
         dirs::config_dir()
             .unwrap_or_else(std::env::temp_dir)
             .join(crate::APP_NAME)
@@ -112,14 +129,17 @@ impl ConfigStore {
     }
 
     pub fn modified(&self) -> Option<SystemTime> {
-        std::fs::metadata(self.rules_path())
-            .and_then(|m| m.modified())
-            .ok()
+        std::fs::metadata(self.rules_path()).and_then(|m| m.modified()).ok()
     }
 
     pub fn load(&self) -> Result<AppConfig, StoreError> {
         let text = std::fs::read_to_string(self.rules_path())?;
-        Ok(AppConfig::from_json(&text)?)
+        let config = AppConfig::from_json(&text)?;
+        if AppConfig::json_lacks_ids(&text) {
+            // Persist the generated ids; otherwise every reload would mint new ones.
+            self.save(&config)?;
+        }
+        Ok(config)
     }
 
     /// Loads, or creates the file with defaults when it does not exist.

@@ -41,11 +41,7 @@ pub fn resolve_executable(name: &str) -> Option<ResolvedApp> {
     #[cfg(not(target_os = "macos"))]
     {
         let exe_name = |path: &str| -> String {
-            let base = path
-                .rsplit(['/', '\\'])
-                .next()
-                .unwrap_or(path)
-                .to_lowercase();
+            let base = path.rsplit(['/', '\\']).next().unwrap_or(path).to_lowercase();
             base.strip_suffix(".exe").map(str::to_owned).unwrap_or(base)
         };
         running_apps()

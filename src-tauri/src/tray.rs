@@ -2,22 +2,16 @@
 
 use crate::view::{TrayState, View};
 use tauri::image::Image;
-use tauri::menu::{AboutMetadata, CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
-use tauri::tray::{TrayIcon, TrayIconBuilder};
+use tauri::menu::{AboutMetadata, IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Runtime};
 
 pub const TRAY_ID: &str = "caffeinate";
 
 pub mod ids {
-    pub const ENABLED: &str = "enabled";
-    pub const RESUME: &str = "resume";
-    pub const PAUSE_30: &str = "pause-30";
-    pub const PAUSE_60: &str = "pause-60";
-    pub const PAUSE_TOMORROW: &str = "pause-tomorrow";
+    pub const OPEN_PANEL: &str = "open-panel";
     pub const RULES: &str = "rules";
-    pub const AUTOSTART: &str = "autostart";
     pub const QUIT: &str = "quit";
-    pub const RULE_PREFIX: &str = "rule:";
 }
 
 /// Glyph bytes for a state, picked for the menu bar / taskbar appearance.
@@ -49,98 +43,10 @@ fn icon(state: TrayState) -> tauri::Result<Image<'static>> {
     Image::from_bytes(icon_bytes(state))
 }
 
-pub fn build_menu<R: Runtime>(
-    app: &AppHandle<R>,
-    view: &View,
-    autostart: bool,
-) -> tauri::Result<Menu<R>> {
+/// Small native menu (right click; the only menu on Linux, where tray clicks
+/// are not reported). Everything else lives in the popover.
+pub fn build_menu<R: Runtime>(app: &AppHandle<R>, view: &View) -> tauri::Result<Menu<R>> {
     let s = view.strings();
-    let mut items: Vec<Box<dyn IsMenuItem<R>>> = Vec::new();
-
-    items.push(Box::new(MenuItem::with_id(
-        app,
-        "status",
-        &view.summary,
-        false,
-        None::<&str>,
-    )?));
-    items.push(Box::new(PredefinedMenuItem::separator(app)?));
-    items.push(Box::new(CheckMenuItem::with_id(
-        app,
-        ids::ENABLED,
-        s.enabled,
-        true,
-        view.config.enabled,
-        None::<&str>,
-    )?));
-    if view.paused {
-        items.push(Box::new(MenuItem::with_id(
-            app,
-            ids::RESUME,
-            s.resume_now,
-            true,
-            None::<&str>,
-        )?));
-    }
-    for (id, label) in [
-        (ids::PAUSE_30, s.pause_30),
-        (ids::PAUSE_60, s.pause_60),
-        (ids::PAUSE_TOMORROW, s.pause_tomorrow),
-    ] {
-        items.push(Box::new(MenuItem::with_id(
-            app,
-            id,
-            label,
-            view.config.enabled,
-            None::<&str>,
-        )?));
-    }
-
-    items.push(Box::new(PredefinedMenuItem::separator(app)?));
-    items.push(Box::new(MenuItem::with_id(
-        app,
-        "rules-header",
-        s.rules,
-        false,
-        None::<&str>,
-    )?));
-    if view.config.rules.is_empty() {
-        items.push(Box::new(MenuItem::with_id(
-            app,
-            "no-rules",
-            s.no_rules,
-            false,
-            None::<&str>,
-        )?));
-    }
-    for rule in &view.config.rules {
-        let id = format!("{}{}", ids::RULE_PREFIX, rule.id);
-        items.push(Box::new(CheckMenuItem::with_id(
-            app,
-            id,
-            &rule.name,
-            true,
-            rule.enabled,
-            None::<&str>,
-        )?));
-    }
-
-    items.push(Box::new(PredefinedMenuItem::separator(app)?));
-    items.push(Box::new(MenuItem::with_id(
-        app,
-        ids::RULES,
-        s.rules_window,
-        true,
-        Some("CmdOrCtrl+,"),
-    )?));
-    items.push(Box::new(CheckMenuItem::with_id(
-        app,
-        ids::AUTOSTART,
-        s.launch_at_login,
-        true,
-        autostart,
-        None::<&str>,
-    )?));
     let about = AboutMetadata {
         name: Some("Caffeinate".into()),
         version: Some(env!("CARGO_PKG_VERSION").into()),
@@ -150,30 +56,25 @@ pub fn build_menu<R: Runtime>(
         icon: Image::from_bytes(include_bytes!("../icons/128x128@2x.png")).ok(),
         ..Default::default()
     };
-    items.push(Box::new(PredefinedMenuItem::about(
-        app,
-        Some(s.about),
-        Some(about),
-    )?));
-    items.push(Box::new(PredefinedMenuItem::separator(app)?));
-    items.push(Box::new(MenuItem::with_id(
-        app,
-        ids::QUIT,
-        s.quit,
-        true,
-        Some("CmdOrCtrl+Q"),
-    )?));
-
+    let items: Vec<Box<dyn IsMenuItem<R>>> = vec![
+        Box::new(MenuItem::with_id(
+            app,
+            ids::OPEN_PANEL,
+            s.open_panel,
+            true,
+            None::<&str>,
+        )?),
+        Box::new(MenuItem::with_id(app, ids::RULES, s.rules_window, true, None::<&str>)?),
+        Box::new(PredefinedMenuItem::about(app, Some(s.about), Some(about))?),
+        Box::new(PredefinedMenuItem::separator(app)?),
+        Box::new(MenuItem::with_id(app, ids::QUIT, s.quit, true, None::<&str>)?),
+    ];
     let refs: Vec<&dyn IsMenuItem<R>> = items.iter().map(|item| item.as_ref()).collect();
     Menu::with_items(app, &refs)
 }
 
-pub fn create<R: Runtime>(
-    app: &AppHandle<R>,
-    view: &View,
-    autostart: bool,
-) -> tauri::Result<TrayIcon<R>> {
-    let menu = build_menu(app, view, autostart)?;
+pub fn create(app: &AppHandle, view: &View) -> tauri::Result<TrayIcon> {
+    let menu = build_menu(app, view)?;
     let builder = TrayIconBuilder::with_id(TRAY_ID);
     // macOS draws template glyphs in the menu bar's own color (light/dark).
     #[cfg(target_os = "macos")]
@@ -183,12 +84,23 @@ pub fn create<R: Runtime>(
     builder
         .tooltip(format!("Caffeinate — {}", view.summary))
         .menu(&menu)
-        .show_menu_on_left_click(true)
+        .show_menu_on_left_click(false)
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                rect,
+                ..
+            } = event
+            {
+                crate::popover::toggle(tray.app_handle(), Some(&rect));
+            }
+        })
         .build(app)
 }
 
-/// Refreshes icon, tooltip and menu after a state change.
-pub fn update<R: Runtime>(app: &AppHandle<R>, view: &View, autostart: bool) -> tauri::Result<()> {
+/// Refreshes icon and tooltip after a state change.
+pub fn update<R: Runtime>(app: &AppHandle<R>, view: &View) -> tauri::Result<()> {
     let Some(tray) = app.tray_by_id(TRAY_ID) else {
         return Ok(());
     };
@@ -197,6 +109,12 @@ pub fn update<R: Runtime>(app: &AppHandle<R>, view: &View, autostart: bool) -> t
     #[cfg(not(target_os = "macos"))]
     tray.set_icon(Some(icon(view.tray)?))?;
     tray.set_tooltip(Some(format!("Caffeinate — {}", view.summary)))?;
-    tray.set_menu(Some(build_menu(app, view, autostart)?))?;
+    // Native menu labels follow the interface language.
+    static MENU_LANG: std::sync::Mutex<Option<caffeinate_core::Lang>> = std::sync::Mutex::new(None);
+    let mut last = MENU_LANG.lock().unwrap_or_else(|e| e.into_inner());
+    if *last != Some(view.lang) {
+        tray.set_menu(Some(build_menu(app, view)?))?;
+        *last = Some(view.lang);
+    }
     Ok(())
 }

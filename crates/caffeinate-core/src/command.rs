@@ -32,6 +32,10 @@ pub enum Command {
     SimulatePower {
         on_ac: Option<bool>,
     },
+    /// `"pt"`, `"en"` or `None` (follow the system).
+    SetLanguage {
+        value: Option<String>,
+    },
     SetNeverWithLidClosed {
         value: bool,
     },

@@ -52,7 +52,7 @@ pub struct Controller<K: KeepAwake, S: Sensors> {
     sensors: S,
     held: Hold,
     known_mtime: Option<SystemTime>,
-    lang: Lang,
+    system_lang: Lang,
     last_status: Option<StatusReport>,
     last_snapshot: Option<SystemSnapshot>,
 }
@@ -73,7 +73,7 @@ impl<K: KeepAwake, S: Sensors> Controller<K, S> {
             sensors,
             held: Hold::default(),
             known_mtime,
-            lang,
+            system_lang: lang,
             last_status: None,
             last_snapshot: None,
         }
@@ -91,8 +91,26 @@ impl<K: KeepAwake, S: Sensors> Controller<K, S> {
         &self.store
     }
 
+    /// Interface language: the configured one, else the system's.
     pub fn lang(&self) -> Lang {
-        self.lang
+        Lang::resolve(self.config.language.as_deref(), self.system_lang)
+    }
+
+    /// Label of each rule matching now (the terminals running, for "Any terminal").
+    pub fn matching_labels(&self) -> Vec<(uuid::Uuid, String)> {
+        let Some(snapshot) = &self.last_snapshot else {
+            return Vec::new();
+        };
+        self.config
+            .rules
+            .iter()
+            .filter_map(|r| crate::engine::match_label(r, snapshot).map(|l| (r.id, l)))
+            .collect()
+    }
+
+    /// Ids of the rules keeping the machine awake right now.
+    pub fn active_rule_ids(&self) -> Vec<uuid::Uuid> {
+        self.decision.active_rules.iter().map(|r| r.id).collect()
     }
 
     pub fn overrides(&self) -> Overrides {
@@ -122,15 +140,9 @@ impl<K: KeepAwake, S: Sensors> Controller<K, S> {
         }
 
         let mut snapshot = SystemSnapshot::new(now);
-        snapshot.lid_closed = self
-            .overrides
-            .lid_closed
-            .unwrap_or_else(|| self.sensors.lid_closed());
-        snapshot.on_ac_power = self
-            .overrides
-            .on_ac_power
-            .unwrap_or_else(|| self.sensors.on_ac_power());
-        if self.config.rules.iter().any(|r| r.enabled) {
+        snapshot.lid_closed = self.overrides.lid_closed.unwrap_or_else(|| self.sensors.lid_closed());
+        snapshot.on_ac_power = self.overrides.on_ac_power.unwrap_or_else(|| self.sensors.on_ac_power());
+        if !self.config.rules.is_empty() {
             self.sensors.fill_processes(&mut snapshot);
         }
 
@@ -138,12 +150,7 @@ impl<K: KeepAwake, S: Sensors> Controller<K, S> {
         let hold = Hold {
             system: decision.prevent_system_sleep,
             display: decision.prevent_display_sleep,
-            reason: decision
-                .active_rules
-                .iter()
-                .map(|r| r.name.as_str())
-                .collect::<Vec<_>>()
-                .join(", "),
+            reason: decision.holding_names(),
         };
         if hold != self.held {
             match self.keep.apply(&hold) {
@@ -192,6 +199,11 @@ impl<K: KeepAwake, S: Sensors> Controller<K, S> {
             }
             Command::Disable => {
                 self.update(|c| c.enabled = false);
+                String::new()
+            }
+            Command::SetLanguage { value } => {
+                let value = value.filter(|v| v == "pt" || v == "en");
+                self.update(|c| c.language = value);
                 String::new()
             }
             Command::SetNeverWithLidClosed { value } => {
@@ -266,24 +278,29 @@ impl<K: KeepAwake, S: Sensors> Controller<K, S> {
         }
     }
 
+    /// Rules (enabled or not) that match what is running now, for live status dots.
+    pub fn matching_rule_ids(&self) -> Vec<uuid::Uuid> {
+        let Some(snapshot) = &self.last_snapshot else {
+            return Vec::new();
+        };
+        self.config
+            .rules
+            .iter()
+            .filter(|r| crate::engine::matches(r, snapshot))
+            .map(|r| r.id)
+            .collect()
+    }
+
     /// Current status report.
     pub fn status(&self, now: OffsetDateTime) -> StatusReport {
-        let snapshot = self
-            .last_snapshot
-            .clone()
-            .unwrap_or_else(|| SystemSnapshot::new(now));
+        let snapshot = self.last_snapshot.clone().unwrap_or_else(|| SystemSnapshot::new(now));
         StatusReport {
             enabled: self.config.enabled,
             paused: self.config.is_paused(now),
             paused_until: self.config.paused_until.filter(|u| *u > now),
             holding_system_sleep: self.held.system,
             holding_display_sleep: self.held.display,
-            active_rules: self
-                .decision
-                .active_rules
-                .iter()
-                .map(|r| r.name.clone())
-                .collect(),
+            active_rules: self.decision.active_labels.clone(),
             lid_closed: snapshot.lid_closed,
             on_ac_power: snapshot.on_ac_power,
             summary: self.summary(),
@@ -299,7 +316,7 @@ impl<K: KeepAwake, S: Sensors> Controller<K, S> {
             .map(|s| s.now.offset())
             .unwrap_or(time::UtcOffset::UTC);
         self.decision
-            .summary(self.lang.strings(), |t| format_hm(t.to_offset(offset)))
+            .summary(self.lang().strings(), |t| format_hm(t.to_offset(offset)))
     }
 
     fn update(&mut self, change: impl FnOnce(&mut AppConfig)) {
@@ -340,11 +357,7 @@ impl<K: KeepAwake, S: Sensors> Controller<K, S> {
 
     fn write_status(&mut self, now: OffsetDateTime) {
         let report = self.status(now);
-        if self
-            .last_status
-            .as_ref()
-            .is_some_and(|last| report.same_as(last))
-        {
+        if self.last_status.as_ref().is_some_and(|last| report.same_as(last)) {
             return;
         }
         if let Ok(json) = serde_json::to_string_pretty(&report) {
@@ -358,8 +371,7 @@ impl<K: KeepAwake, S: Sensors> Controller<K, S> {
 
 /// `HH:MM`.
 pub fn format_hm(t: OffsetDateTime) -> String {
-    t.format(format_description!("[hour]:[minute]"))
-        .unwrap_or_default()
+    t.format(format_description!("[hour]:[minute]")).unwrap_or_default()
 }
 
 fn log_error(message: &str) {

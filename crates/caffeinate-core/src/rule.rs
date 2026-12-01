@@ -3,13 +3,15 @@ use uuid::Uuid;
 
 /// What a rule watches for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "camelCase")]
 pub enum RuleKind {
     /// A desktop app: matched by macOS bundle identifier and/or by the path of
     /// its executable (or `.app` bundle) among running processes.
     App,
     /// A command-line process, matched by executable name (case-insensitive).
     Process,
+    /// Any known terminal emulator (see `terminals`).
+    AnyTerminal,
 }
 
 fn yes() -> bool {
@@ -48,7 +50,7 @@ pub struct Rule {
     pub only_on_ac: bool,
     /// Process rules: only count processes attached to a terminal (TTY), so
     /// background daemons with the same name do not keep the computer awake.
-    /// Ignored on Windows, which has no controlling-terminal concept.
+    /// On Windows "terminal" means a console host or shell among its ancestors.
     #[serde(default = "yes")]
     pub require_terminal: bool,
 }
@@ -81,6 +83,16 @@ impl Rule {
         }
     }
 
+    /// The "Any terminal" rule.
+    pub fn any_terminal() -> Self {
+        Self {
+            kind: RuleKind::AnyTerminal,
+            name: "Any terminal".to_owned(),
+            process_name: None,
+            ..Self::process("")
+        }
+    }
+
     /// Fills `name` when a hand-edited rule left it empty.
     pub fn normalized(mut self) -> Self {
         if self.name.trim().is_empty() {
@@ -89,7 +101,14 @@ impl Rule {
                 .clone()
                 .or_else(|| self.bundle_id.clone())
                 .or_else(|| self.app_path.as_deref().map(file_stem))
-                .unwrap_or_else(|| "?".to_owned());
+                .unwrap_or_else(|| {
+                    if self.kind == RuleKind::AnyTerminal {
+                        "Any terminal"
+                    } else {
+                        "?"
+                    }
+                    .to_owned()
+                });
         }
         self
     }
@@ -105,9 +124,8 @@ impl Rule {
         };
         match self.kind {
             RuleKind::Process => eq(&self.process_name, &other.process_name),
-            RuleKind::App => {
-                eq(&self.bundle_id, &other.bundle_id) || eq(&self.app_path, &other.app_path)
-            }
+            RuleKind::App => eq(&self.bundle_id, &other.bundle_id) || eq(&self.app_path, &other.app_path),
+            RuleKind::AnyTerminal => true,
         }
     }
 }

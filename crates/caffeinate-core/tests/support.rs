@@ -4,8 +4,7 @@ use time::macros::datetime;
 
 #[test]
 fn parses_process_lists_with_comments_duplicates_and_paths() {
-    let text =
-        "# header\nghostty\n  Terminal   # trailing\n\nGHOSTTY\n/bin/evil\nC:\\evil\nkitty\n";
+    let text = "# header\nghostty\n  Terminal   # trailing\n\nGHOSTTY\n/bin/evil\nC:\\evil\nkitty\n";
     assert_eq!(parse_list(text), ["ghostty", "Terminal", "kitty"]);
 }
 
@@ -33,24 +32,15 @@ fn url_scheme_accepts_only_the_safe_subset() {
         Command::from_url("caffeinate://pause?until=tomorrow"),
         Some(Command::PauseUntilTomorrow)
     );
-    assert_eq!(
-        Command::from_url("caffeinate://resume"),
-        Some(Command::Resume)
-    );
-    assert_eq!(
-        Command::from_url("caffeinate://off"),
-        Some(Command::Disable)
-    );
+    assert_eq!(Command::from_url("caffeinate://resume"), Some(Command::Resume));
+    assert_eq!(Command::from_url("caffeinate://off"), Some(Command::Disable));
     assert_eq!(Command::from_url("caffeinate://on"), Some(Command::Enable));
     // Negative controls
     assert_eq!(Command::from_url("caffeinate://pause?minutes=0"), None);
     assert_eq!(Command::from_url("caffeinate://pause?minutes=99999"), None);
     assert_eq!(Command::from_url("caffeinate://pause?minutes=abc"), None);
     assert_eq!(Command::from_url("caffeinate://simulate?lid=closed"), None);
-    assert_eq!(
-        Command::from_url("caffeinate://import?file=/etc/passwd"),
-        None
-    );
+    assert_eq!(Command::from_url("caffeinate://import?file=/etc/passwd"), None);
     assert_eq!(Command::from_url("other://resume"), None);
 }
 
@@ -64,8 +54,7 @@ fn ipc_commands_round_trip_as_json() {
 
 #[test]
 fn reads_minimal_and_legacy_rules_files() {
-    let minimal = AppConfig::from_json(r#"{"rules":[{"kind":"process","processName":"claude"}]}"#)
-        .expect("parse");
+    let minimal = AppConfig::from_json(r#"{"rules":[{"kind":"process","processName":"claude"}]}"#).expect("parse");
     assert!(minimal.enabled && minimal.never_with_lid_closed);
     assert_eq!(minimal.rules[0].name, "claude");
     assert!(minimal.rules[0].require_terminal);
@@ -79,10 +68,7 @@ fn reads_minimal_and_legacy_rules_files() {
     )
     .expect("legacy");
     assert_eq!(legacy.rules[0].kind, RuleKind::App);
-    assert_eq!(
-        legacy.rules[0].bundle_id.as_deref(),
-        Some("com.mitchellh.ghostty")
-    );
+    assert_eq!(legacy.rules[0].bundle_id.as_deref(), Some("com.mitchellh.ghostty"));
     assert!(legacy.paused_until.is_some());
 }
 

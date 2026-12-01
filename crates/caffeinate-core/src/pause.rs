@@ -11,11 +11,7 @@ pub enum PauseOption {
 impl PauseOption {
     /// Hour of the day "until tomorrow" ends at (local time).
     pub const MORNING_HOUR: u8 = 7;
-    pub const ALL: [PauseOption; 3] = [
-        Self::ThirtyMinutes,
-        Self::OneHour,
-        Self::UntilTomorrowMorning,
-    ];
+    pub const ALL: [PauseOption; 3] = [Self::ThirtyMinutes, Self::OneHour, Self::UntilTomorrowMorning];
 
     /// End of the pause. `now` must carry the local UTC offset.
     pub fn end(self, now: OffsetDateTime) -> OffsetDateTime {

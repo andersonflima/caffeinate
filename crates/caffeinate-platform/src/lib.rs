@@ -24,7 +24,7 @@ mod windows;
 pub use apps::{installed_apps, resolve_executable, running_apps, AppCandidate};
 pub use keep_awake::OsKeepAwake;
 pub use power::{is_lid_closed, is_on_ac_power};
-pub use processes::OsSensors;
+pub use processes::{process_tree, OsSensors};
 
 #[cfg(target_os = "macos")]
 pub use crate::macos::bundle_of;

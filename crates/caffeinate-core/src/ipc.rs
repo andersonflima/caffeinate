@@ -18,7 +18,7 @@ pub fn socket_name() -> io::Result<Name<'static>> {
         use interprocess::local_socket::GenericFilePath;
         let dir = ConfigStore::default_dir();
         std::fs::create_dir_all(&dir)?;
-        dir.join(SOCKET_NAME).to_fs_name::<GenericFilePath>()
+        socket_path(&dir).to_fs_name::<GenericFilePath>()
     }
 }
 
@@ -37,10 +37,7 @@ pub fn request(command: &Command) -> io::Result<Response> {
 
 /// True when `error` means "nobody is listening".
 pub fn is_not_running(error: &io::Error) -> bool {
-    matches!(
-        error.kind(),
-        io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
-    )
+    matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused)
 }
 
 /// Serves requests on a background thread until the process exits.
@@ -73,4 +70,49 @@ pub fn serve(handler: impl Fn(Command) -> Response + Send + 'static) -> io::Resu
             }
         })?;
     Ok(())
+}
+
+/// Socket file for a data directory. Unix socket paths are limited to ~104
+/// bytes, so long directories use a short per-directory name in the temp dir.
+#[cfg(not(windows))]
+pub fn socket_path(dir: &std::path::Path) -> std::path::PathBuf {
+    const MAX: usize = 100;
+    let path = dir.join(SOCKET_NAME);
+    if path.as_os_str().len() <= MAX {
+        return path;
+    }
+    // FNV-1a of the directory: stable across processes, no extra dependency.
+    let hash = dir
+        .as_os_str()
+        .as_encoded_bytes()
+        .iter()
+        .fold(0xcbf29ce484222325u64, |h, b| {
+            (h ^ u64::from(*b)).wrapping_mul(0x100000001b3)
+        });
+    std::env::temp_dir().join(format!("caffeinate-{hash:016x}.sock"))
+}
+
+#[cfg(all(test, not(windows)))]
+mod tests {
+    use super::socket_path;
+    use std::path::Path;
+
+    #[test]
+    fn long_directories_get_a_short_stable_socket_path() {
+        let long = Path::new("/tmp").join("x".repeat(150));
+        let a = socket_path(&long);
+        assert_eq!(a, socket_path(&long), "stable");
+        assert!(a.as_os_str().len() < 104);
+        assert_ne!(
+            a,
+            socket_path(&Path::new("/tmp").join("y".repeat(150))),
+            "per directory"
+        );
+        let short = Path::new("/tmp/caffeinate");
+        assert_eq!(
+            socket_path(short),
+            short.join(super::SOCKET_NAME),
+            "short paths unchanged"
+        );
+    }
 }

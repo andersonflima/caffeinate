@@ -1,7 +1,66 @@
+use caffeinate_core::programs::{script_name, ProcessNode};
 use caffeinate_core::{ObservedProcess, Sensors, SystemSnapshot};
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+
+/// Reads the process tree: names, executables, interpreter scripts, parents
+/// and whether each process runs in a terminal.
+pub fn scan(system: &mut System) -> Vec<ProcessNode> {
+    scan_with(system, false)
+}
+
+/// Like [`scan`]; `with_env` also reads environments to name the terminal
+/// (`TERM_PROGRAM`…), used by the picker only.
+pub fn scan_with(system: &mut System, with_env: bool) -> Vec<ProcessNode> {
+    let mut kind = ProcessRefreshKind::nothing()
+        .with_exe(UpdateKind::OnlyIfNotSet)
+        .with_cmd(UpdateKind::OnlyIfNotSet);
+    if with_env {
+        kind = kind.with_environ(UpdateKind::OnlyIfNotSet);
+    }
+    system.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
+    #[allow(unused_mut)]
+    let mut nodes: Vec<ProcessNode> = system
+        .processes()
+        .iter()
+        .filter_map(|(pid, process)| {
+            let name = process.name().to_string_lossy().into_owned();
+            if name.is_empty() {
+                return None;
+            }
+            let args: Vec<String> = process.cmd().iter().map(|a| a.to_string_lossy().into_owned()).collect();
+            Some(ProcessNode {
+                pid: pid.as_u32(),
+                parent: process.parent().map(|p| p.as_u32()),
+                script: script_name(&name, &args),
+                exe: process.exe().map(|p| p.to_string_lossy().into_owned()),
+                has_tty: has_terminal(pid.as_u32()),
+                term_program: with_env
+                    .then(|| {
+                        let vars: Vec<(String, String)> = process
+                            .environ()
+                            .iter()
+                            .filter_map(|v| v.to_str()?.split_once('=').map(|(k, v)| (k.to_owned(), v.to_owned())))
+                            .collect();
+                        caffeinate_core::programs::terminal_from_env(&vars)
+                    })
+                    .flatten(),
+                name,
+            })
+        })
+        .collect();
+    #[cfg(windows)]
+    caffeinate_core::programs::mark_console_descendants(&mut nodes);
+    nodes
+}
+
+/// A fresh process tree (for the "Terminal program" picker).
+pub fn process_tree() -> Vec<ProcessNode> {
+    System::new()
+        .map(|mut system| scan_with(&mut system, true))
+        .unwrap_or_default()
+}
 
 /// Real sensors: lid, power source and the process table (refreshed at most
 /// every [`OsSensors::PROCESS_REFRESH`] to keep CPU use negligible).
@@ -42,43 +101,28 @@ impl OsSensors {
     }
 
     fn refresh(&mut self) {
-        if self
-            .last_refresh
-            .is_some_and(|t| t.elapsed() < Self::PROCESS_REFRESH)
-        {
+        if self.last_refresh.is_some_and(|t| t.elapsed() < Self::PROCESS_REFRESH) {
             return;
         }
         self.last_refresh = Some(Instant::now());
-        let Some(system) = self.system.as_mut() else {
-            return;
-        };
-        system.refresh_processes_specifics(
-            ProcessesToUpdate::All,
-            true,
-            ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet),
-        );
-        self.processes.clear();
+        let Some(system) = self.system.as_mut() else { return };
+        let nodes = scan(system);
         self.bundles.clear();
-        for (pid, process) in system.processes() {
-            let name = process.name().to_string_lossy().into_owned();
-            if name.is_empty() {
-                continue;
-            }
-            let exe = process.exe().map(|p| p.to_string_lossy().into_owned());
-            #[cfg(target_os = "macos")]
-            if let Some(id) = exe
-                .as_deref()
-                .and_then(|e| self.bundle_ids.bundle_id_for_exe(e))
-            {
+        #[cfg(target_os = "macos")]
+        for exe in nodes.iter().filter_map(|n| n.exe.as_deref()) {
+            if let Some(id) = self.bundle_ids.bundle_id_for_exe(exe) {
                 self.bundles.insert(id.to_lowercase());
             }
-            let has_terminal = has_terminal(pid.as_u32());
-            self.processes.push(ObservedProcess {
-                name,
-                exe,
-                has_terminal,
-            });
         }
+        self.processes = nodes
+            .into_iter()
+            .map(|n| ObservedProcess {
+                name: n.name,
+                exe: n.exe,
+                has_terminal: n.has_tty,
+                script: n.script,
+            })
+            .collect();
     }
 }
 
@@ -92,10 +136,10 @@ fn has_terminal(pid: u32) -> bool {
     crate::linux::has_terminal(pid)
 }
 
-/// Windows has no controlling-terminal concept: every process counts.
+/// Windows: decided from console ancestry after the whole tree is read.
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 fn has_terminal(_pid: u32) -> bool {
-    true
+    false
 }
 
 impl Sensors for OsSensors {

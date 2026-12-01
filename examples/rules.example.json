@@ -16,20 +16,20 @@
     },
     {
       "kind" : "process",
-      "name" : "claude",
+      "name" : "Claude Code",
       "processName" : "claude",
       "requireTerminal" : true
     },
     {
       "kind" : "process",
-      "name" : "codex",
+      "name" : "Codex",
       "processName" : "codex",
       "requireTerminal" : true
     },
     {
       "enabled" : false,
       "kind" : "process",
-      "name" : "ffmpeg",
+      "name" : "FFmpeg",
       "onlyOnAC" : true,
       "processName" : "ffmpeg",
       "requireTerminal" : false

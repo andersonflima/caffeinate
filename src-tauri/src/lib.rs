@@ -1,25 +1,21 @@
 //! Caffeinate tray app (Tauri v2).
 
 mod commands;
+mod popover;
 mod tray;
 mod view;
 mod worker;
 
 use caffeinate_core::{ipc, Command, Lang};
-use std::str::FromStr;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
-use tauri_plugin_autostart::{MacosLauncher, ManagerExt as _};
+use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_deep_link::DeepLinkExt as _;
 use tray::ids;
 use worker::Worker;
 
 pub const RULES_WINDOW: &str = "rules";
 
-fn autostart_enabled(app: &AppHandle) -> bool {
-    app.autolaunch().is_enabled().unwrap_or(false)
-}
-
-fn open_rules_window(app: &AppHandle) {
+pub fn open_rules_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(RULES_WINDOW) {
         let _ = window.unminimize();
         let _ = window.show();
@@ -55,59 +51,18 @@ fn handle_urls(app: &AppHandle, urls: impl IntoIterator<Item = String>) {
 }
 
 fn on_menu(app: &AppHandle, id: &str) {
-    let worker = app.state::<Worker>();
-    let view = worker.view();
-    let command = match id {
-        ids::ENABLED => Some(if view.config.enabled {
-            Command::Disable
-        } else {
-            Command::Enable
-        }),
-        ids::RESUME => Some(Command::Resume),
-        ids::PAUSE_30 => Some(Command::Pause { minutes: 30 }),
-        ids::PAUSE_60 => Some(Command::Pause { minutes: 60 }),
-        ids::PAUSE_TOMORROW => Some(Command::PauseUntilTomorrow),
-        ids::RULES => {
-            open_rules_window(app);
-            None
-        }
-        ids::AUTOSTART => {
-            let launcher = app.autolaunch();
-            let result = if autostart_enabled(app) {
-                launcher.disable()
-            } else {
-                launcher.enable()
-            };
-            if let Err(e) = result {
-                eprintln!("caffeinate: autostart: {e}");
-            }
-            refresh_tray(app);
-            None
-        }
-        ids::QUIT => {
-            worker.shutdown();
-            app.exit(0);
-            None
-        }
-        other => other
-            .strip_prefix(ids::RULE_PREFIX)
-            .and_then(|id| uuid::Uuid::from_str(id).ok())
-            .and_then(|id| {
-                let mut rule = view.config.rules.iter().find(|r| r.id == id)?.clone();
-                rule.enabled = !rule.enabled;
-                Some(Command::UpdateRule { rule })
-            }),
-    };
-    if let Some(command) = command {
-        worker.send(command);
+    match id {
+        ids::OPEN_PANEL => popover::toggle(app, None),
+        ids::RULES => open_rules_window(app),
+        ids::QUIT => quit(app),
+        _ => {}
     }
 }
 
-fn refresh_tray(app: &AppHandle) {
-    let view = app.state::<Worker>().view();
-    if let Err(e) = tray::update(app, &view, autostart_enabled(app)) {
-        eprintln!("caffeinate: tray update: {e}");
-    }
+/// Releases every hold, then exits.
+pub fn quit(app: &AppHandle) {
+    app.state::<Worker>().shutdown();
+    app.exit(0);
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -121,10 +76,7 @@ pub fn run() {
             open_rules_window(app);
         }))
         .plugin(tauri_plugin_deep_link::init())
-        .plugin(tauri_plugin_autostart::init(
-            MacosLauncher::LaunchAgent,
-            None,
-        ))
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
@@ -133,7 +85,14 @@ pub fn run() {
             commands::list_apps,
             commands::choose_app,
             commands::set_autostart,
-            commands::reveal_config
+            commands::reveal_config,
+            commands::list_terminal_programs,
+            commands::probe_program,
+            commands::add_program,
+            commands::popover_action,
+            commands::popover_resize,
+            commands::popover_hide,
+            commands::add_any_terminal
         ])
         .setup(move |app| {
             #[cfg(target_os = "macos")]
@@ -144,19 +103,16 @@ pub fn run() {
                 let app = handle.clone();
                 let view = view.clone();
                 let _ = handle.run_on_main_thread(move || {
-                    if let Err(e) = tray::update(&app, &view, autostart_enabled(&app)) {
+                    if let Err(e) = tray::update(&app, &view) {
                         eprintln!("caffeinate: tray update: {e}");
                     }
                     let _ = app.emit("state-changed", ());
                 });
             });
             app.manage(worker.clone());
+            app.manage(popover::PopoverState::default());
 
-            tray::create(
-                app.handle(),
-                &worker.view(),
-                autostart_enabled(app.handle()),
-            )?;
+            tray::create(app.handle(), &worker.view())?;
             app.on_menu_event(|app, event| on_menu(app, event.id().as_ref()));
 
             let ipc_worker = worker.clone();
@@ -173,10 +129,7 @@ pub fn run() {
             }
             let link_handle = app.handle().clone();
             app.deep_link().on_open_url(move |event| {
-                handle_urls(
-                    &link_handle,
-                    event.urls().into_iter().map(|u| u.to_string()),
-                );
+                handle_urls(&link_handle, event.urls().into_iter().map(|u| u.to_string()));
             });
             Ok(())
         })
@@ -192,9 +145,7 @@ pub fn run() {
 
     app.run(|app, event| match event {
         // Closing the rules window must not quit a tray app.
-        RunEvent::ExitRequested {
-            api, code: None, ..
-        } => api.prevent_exit(),
+        RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
         RunEvent::Exit => {
             if let Some(worker) = app.try_state::<Worker>() {
                 worker.shutdown();

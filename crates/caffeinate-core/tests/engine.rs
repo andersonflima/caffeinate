@@ -1,6 +1,4 @@
-use caffeinate_core::{
-    evaluate, AppConfig, Decision, DecisionState, Lang, ObservedProcess, Rule, SystemSnapshot,
-};
+use caffeinate_core::{evaluate, AppConfig, Decision, DecisionState, Lang, ObservedProcess, Rule, SystemSnapshot};
 use time::macros::datetime;
 use time::{Duration, OffsetDateTime};
 
@@ -49,27 +47,23 @@ fn negative_control_nothing_running_holds_nothing() {
 #[test]
 fn app_rule_matches_by_executable_path_on_any_os() {
     let ghostty = Rule::app("Ghostty", None, Some("/Applications/Ghostty.app"));
-    let mac = SystemSnapshot::new(NOW).with_processes(vec![ObservedProcess::new("ghostty", false)
-        .with_exe("/Applications/Ghostty.app/Contents/MacOS/ghostty")]);
+    let mac = SystemSnapshot::new(NOW).with_processes(vec![
+        ObservedProcess::new("ghostty", false).with_exe("/Applications/Ghostty.app/Contents/MacOS/ghostty")
+    ]);
     assert_eq!(
         evaluate(&config(vec![ghostty.clone()]), &mac).state,
         DecisionState::Holding
     );
 
     let win_rule = Rule::app("Code", None, Some(r"C:\Program Files\VS Code\Code.exe"));
-    let win =
-        SystemSnapshot::new(NOW)
-            .with_processes(vec![ObservedProcess::new("Code.exe", true)
-                .with_exe(r"c:\program files\vs code\Code.exe")]);
-    assert_eq!(
-        evaluate(&config(vec![win_rule]), &win).state,
-        DecisionState::Holding
-    );
+    let win = SystemSnapshot::new(NOW).with_processes(vec![
+        ObservedProcess::new("Code.exe", true).with_exe(r"c:\program files\vs code\Code.exe")
+    ]);
+    assert_eq!(evaluate(&config(vec![win_rule]), &win).state, DecisionState::Holding);
 
-    let prefix_only = SystemSnapshot::new(NOW)
-        .with_processes(vec![
-            ObservedProcess::new("x", false).with_exe("/Applications/Ghostty.app.bak/x")
-        ]);
+    let prefix_only = SystemSnapshot::new(NOW).with_processes(vec![
+        ObservedProcess::new("x", false).with_exe("/Applications/Ghostty.app.bak/x")
+    ]);
     assert_eq!(
         evaluate(&config(vec![ghostty]), &prefix_only).state,
         DecisionState::Idle
@@ -81,20 +75,13 @@ fn disabled_rule_is_ignored() {
     let mut rule = terminal();
     rule.enabled = false;
     let snap = SystemSnapshot::new(NOW).with_bundles(["com.apple.Terminal"]);
-    assert_eq!(
-        evaluate(&config(vec![rule]), &snap).state,
-        DecisionState::Idle
-    );
+    assert_eq!(evaluate(&config(vec![rule]), &snap).state, DecisionState::Idle);
 }
 
 #[test]
 fn process_rule_requires_terminal_by_default() {
-    let daemon =
-        SystemSnapshot::new(NOW).with_processes(vec![ObservedProcess::new("claude", false)]);
-    assert_eq!(
-        evaluate(&config(vec![claude()]), &daemon).state,
-        DecisionState::Idle
-    );
+    let daemon = SystemSnapshot::new(NOW).with_processes(vec![ObservedProcess::new("claude", false)]);
+    assert_eq!(evaluate(&config(vec![claude()]), &daemon).state, DecisionState::Idle);
     let interactive = SystemSnapshot::new(NOW).with_processes(vec![tty("Claude")]);
     assert_eq!(
         evaluate(&config(vec![claude()]), &interactive).state,
@@ -102,19 +89,13 @@ fn process_rule_requires_terminal_by_default() {
     );
     let mut any = claude();
     any.require_terminal = false;
-    assert_eq!(
-        evaluate(&config(vec![any]), &daemon).state,
-        DecisionState::Holding
-    );
+    assert_eq!(evaluate(&config(vec![any]), &daemon).state, DecisionState::Holding);
 }
 
 #[test]
 fn process_rule_ignores_exe_suffix_on_windows() {
     let snap = SystemSnapshot::new(NOW).with_processes(vec![tty("CLAUDE.EXE")]);
-    assert_eq!(
-        evaluate(&config(vec![claude()]), &snap).state,
-        DecisionState::Holding
-    );
+    assert_eq!(evaluate(&config(vec![claude()]), &snap).state, DecisionState::Holding);
 }
 
 #[test]
@@ -135,10 +116,7 @@ fn master_switch_off_holds_nothing() {
         enabled: false,
         ..config(vec![terminal()])
     };
-    assert_eq!(
-        evaluate(&cfg, &snap),
-        Decision::none(DecisionState::Disabled)
-    );
+    assert_eq!(evaluate(&cfg, &snap), Decision::none(DecisionState::Disabled));
 }
 
 #[test]
@@ -149,10 +127,7 @@ fn pause_holds_nothing_until_it_expires() {
         ..config(vec![terminal()])
     };
     let at = |t| SystemSnapshot::new(t).with_bundles(["com.apple.Terminal"]);
-    assert_eq!(
-        evaluate(&cfg, &at(NOW)),
-        Decision::none(DecisionState::Paused(until))
-    );
+    assert_eq!(evaluate(&cfg, &at(NOW)), Decision::none(DecisionState::Paused(until)));
     assert_eq!(evaluate(&cfg, &at(until)).state, DecisionState::Holding);
     assert_eq!(
         evaluate(&cfg, &at(until + Duration::seconds(1))).state,
@@ -184,9 +159,7 @@ fn ac_only_rules_wait_on_battery() {
 
     let battery = evaluate(
         &config(vec![ac.clone()]),
-        &SystemSnapshot::new(NOW)
-            .with_processes(procs.clone())
-            .on_ac(false),
+        &SystemSnapshot::new(NOW).with_processes(procs.clone()).on_ac(false),
     );
     assert_eq!(
         (battery.state, battery.prevent_system_sleep),
@@ -196,9 +169,7 @@ fn ac_only_rules_wait_on_battery() {
 
     let plugged = evaluate(
         &config(vec![ac.clone()]),
-        &SystemSnapshot::new(NOW)
-            .with_processes(procs.clone())
-            .on_ac(true),
+        &SystemSnapshot::new(NOW).with_processes(procs.clone()).on_ac(true),
     );
     assert_eq!(plugged.state, DecisionState::Holding);
 
@@ -208,11 +179,7 @@ fn ac_only_rules_wait_on_battery() {
         .on_ac(false);
     let mixed = evaluate(&config(vec![ac, terminal()]), &mixed_snap);
     assert_eq!(
-        mixed
-            .active_rules
-            .iter()
-            .map(|r| r.name.as_str())
-            .collect::<Vec<_>>(),
+        mixed.active_rules.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(),
         ["Terminal"]
     );
 }

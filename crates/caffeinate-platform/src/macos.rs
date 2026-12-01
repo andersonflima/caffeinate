@@ -42,8 +42,7 @@ pub fn lid_closed() -> bool {
             return false;
         }
         let key = CFString::from_static_string("AppleClamshellState");
-        let value =
-            IORegistryEntryCreateCFProperty(root, key.as_concrete_TypeRef(), std::ptr::null(), 0);
+        let value = IORegistryEntryCreateCFProperty(root, key.as_concrete_TypeRef(), std::ptr::null(), 0);
         IOObjectRelease(root);
         if value.is_null() {
             return false;
@@ -67,7 +66,7 @@ pub fn on_ac_power() -> bool {
         if kind.is_null() {
             return true;
         }
-        CFString::wrap_under_get_rule(kind).to_string() != "Battery Power"
+        CFString::wrap_under_get_rule(kind) != "Battery Power"
     }
 }
 
@@ -100,9 +99,7 @@ fn info_plist(bundle: &Path) -> Option<plist::Dictionary> {
 }
 
 fn plist_string(dict: &plist::Dictionary, key: &str) -> Option<String> {
-    dict.get(key)
-        .and_then(plist::Value::as_string)
-        .map(str::to_owned)
+    dict.get(key).and_then(plist::Value::as_string).map(str::to_owned)
 }
 
 /// Caches bundle identifiers by bundle path.
@@ -114,9 +111,7 @@ impl BundleIdCache {
         let bundle = bundle_of(exe)?;
         self.0
             .entry(bundle.to_owned())
-            .or_insert_with(|| {
-                info_plist(Path::new(bundle)).and_then(|d| plist_string(&d, "CFBundleIdentifier"))
-            })
+            .or_insert_with(|| info_plist(Path::new(bundle)).and_then(|d| plist_string(&d, "CFBundleIdentifier")))
             .clone()
     }
 }
@@ -195,9 +190,7 @@ pub fn running_apps() -> Vec<AppCandidate> {
             exe.strip_prefix(&format!("{bundle}/Contents/MacOS/"))?;
             seen.insert(bundle.clone()).then_some(bundle)
         })
-        .filter(|bundle| {
-            !bundle.starts_with("/System/Library/") && !bundle.starts_with("/Library/Apple/")
-        })
+        .filter(|bundle| !bundle.starts_with("/System/Library/") && !bundle.starts_with("/Library/Apple/"))
         .filter_map(|bundle| candidate(Path::new(&bundle), true))
         .collect()
 }

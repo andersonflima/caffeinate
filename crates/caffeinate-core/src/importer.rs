@@ -43,9 +43,7 @@ pub fn parse_list(text: &str) -> Vec<String> {
     let mut seen = std::collections::HashSet::new();
     text.lines()
         .map(|line| line.split('#').next().unwrap_or("").trim())
-        .filter(|name| {
-            !name.is_empty() && name.len() <= MAX_NAME_LEN && !name.contains(['/', '\\'])
-        })
+        .filter(|name| !name.is_empty() && name.len() <= MAX_NAME_LEN && !name.contains(['/', '\\']))
         .filter(|name| seen.insert(name.to_lowercase()))
         .take(MAX_ENTRIES)
         .map(str::to_owned)
@@ -54,11 +52,7 @@ pub fn parse_list(text: &str) -> Vec<String> {
 
 /// Builds rules for `names`: app rules for names `resolve` maps to an app,
 /// process rules for the rest.
-pub fn rules_for(
-    names: &[String],
-    options: ImportOptions,
-    resolve: impl Fn(&str) -> Option<ResolvedApp>,
-) -> Vec<Rule> {
+pub fn rules_for(names: &[String], options: ImportOptions, resolve: impl Fn(&str) -> Option<ResolvedApp>) -> Vec<Rule> {
     names
         .iter()
         .map(|name| {
@@ -79,8 +73,5 @@ pub fn rules_for(
 
 /// Merges `rules` into `config`, skipping targets already present. Returns how many were added.
 pub fn merge(rules: Vec<Rule>, config: &mut AppConfig) -> usize {
-    rules
-        .into_iter()
-        .filter(|rule| config.add(rule.clone()))
-        .count()
+    rules.into_iter().filter(|rule| config.add(rule.clone())).count()
 }

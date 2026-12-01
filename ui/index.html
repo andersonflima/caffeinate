@@ -25,24 +25,24 @@
           <input type="checkbox" role="switch" id="lid">
         </label>
         <label class="row switch-row"><span data-s="launchAtLogin"></span><input type="checkbox" role="switch" id="autostart"></label>
+        <label class="row switch-row"><span data-s="language"></span><select id="language"></select></label>
       </div>
     </section>
 
     <section aria-labelledby="rules-h">
       <h2 id="rules-h" data-s="rules"></h2>
+      <div id="terminal-banner" class="banner" role="note" hidden>
+        <span data-s="suggestAnyTerminal"></span>
+        <button type="button" id="add-any-terminal" class="primary" data-s="anyTerminal"></button>
+      </div>
       <div class="card">
         <ul id="rules" class="rules"></ul>
         <p id="empty" class="empty" data-s="emptyRules" hidden></p>
         <div class="row add-row">
           <button type="button" id="add-running" data-s="addRunningApp" aria-haspopup="dialog"></button>
           <button type="button" id="choose-app" data-s="chooseApp"></button>
-          <button type="button" id="add-process" data-s="addProcess"></button>
+          <button type="button" id="add-program" data-s="terminalProgram" aria-haspopup="dialog"></button>
         </div>
-        <form id="process-form" class="row process-form" hidden>
-          <input id="process-name" autocomplete="off" spellcheck="false" maxlength="64" required>
-          <button type="submit" class="primary" data-s="add"></button>
-          <button type="button" id="process-cancel" data-s="cancel"></button>
-        </form>
       </div>
       <p class="help" data-s="rulesHelp"></p>
     </section>
@@ -65,6 +65,36 @@
     </form>
   </dialog>
 
+  <dialog id="programs-dialog" aria-labelledby="programs-title">
+    <div class="picker">
+      <header>
+        <h3 id="programs-title" data-s="terminalProgram"></h3>
+        <p class="help" data-s="terminalProgramHelp"></p>
+      </header>
+      <input type="search" id="programs-search" autocomplete="off" spellcheck="false">
+      <section aria-labelledby="running-h">
+        <h4 id="running-h" data-s="runningInTerminals"></h4>
+        <ul id="running-list" class="program-list"></ul>
+        <p id="running-empty" class="empty" data-s="nothingInTerminals" hidden></p>
+      </section>
+      <section aria-labelledby="suggestions-h">
+        <h4 id="suggestions-h" data-s="suggestions"></h4>
+        <div id="suggestion-groups"></div>
+      </section>
+      <details id="advanced">
+        <summary data-s="typeName"></summary>
+        <p class="help" data-s="typeNameHelp"></p>
+        <form id="typed-form" class="typed">
+          <input id="typed-name" autocomplete="off" spellcheck="false" maxlength="64" aria-describedby="typed-feedback">
+          <button type="submit" class="primary" data-s="add"></button>
+        </form>
+        <p id="typed-feedback" class="feedback" aria-live="polite"></p>
+      </details>
+      <div class="dialog-actions"><button type="button" id="programs-close" data-s="close"></button></div>
+    </div>
+  </dialog>
+
+  <script src="rules-common.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

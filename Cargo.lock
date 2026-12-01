@@ -460,7 +460,7 @@ dependencies = [
 
 [[package]]
 name = "caffeinate-core"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "dirs 6.0.0",
  "interprocess",
@@ -475,7 +475,7 @@ dependencies = [
 
 [[package]]
 name = "caffeinate-platform"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "caffeinate-core",
  "core-foundation",
@@ -490,7 +490,7 @@ dependencies = [
 
 [[package]]
 name = "caffeinate-tray"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "caffeinate-core",
  "caffeinate-platform",
@@ -512,7 +512,7 @@ dependencies = [
 
 [[package]]
 name = "caffeinatectl"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "caffeinate-core",
  "interprocess",

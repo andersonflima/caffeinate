@@ -2,6 +2,6 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Rules window: app commands only (dialogs and file reveal happen in Rust).",
-  "windows": ["rules"],
+  "windows": ["rules", "popover"],
   "permissions": ["core:default"]
 }

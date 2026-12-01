@@ -2,7 +2,21 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
-## [1.0.0] - 2026-12-01
+## [1.0.1] - 2026-12-01
+
+### Alterado / Changed
+- Novo fluxo **Programa do terminal** (substitui o botão "Processo…"): lista o que está rodando agora nos terminais com nomes amigáveis (Claude Code, Codex, Gemini CLI, Cargo, npm…), em qual terminal e quantos processos; sugestões com um clique (Agentes de IA, Builds e compilações, Downloads e servidores); "Digitar o nome do programa" recolhido, com validação e retorno ao vivo.
+- Regras aparecem em linguagem simples ("Enquanto o Claude Code estiver rodando") com um ponto de status ao vivo.
+- Programas rodados por interpretadores (ex.: `node …/gemini`, `python3 -m pip`) passam a ser reconhecidos pelo nome do programa.
+- O ícone da barra de menus/bandeja abre um **painel** (em vez de um menu nativo) que **não fecha** ao marcar/desmarcar regras ou o "Ativado" — dá para alternar várias em sequência; fecha ao clicar fora, com Esc, em "Regras…", "Sair" ou numa pausa. No Linux o painel abre pelo item "Abrir Caffeinate" do menu da bandeja.
+- Status por regra em texto: **Mantendo acordado agora** (com tooltip e rótulo acessível), **Aguardando abrir** ou **Rodando, mas sem segurar agora** (pausa, tampa fechada ou bateria); linha-resumo no topo ("Acordado por: …" / "Nada impedindo o repouso").
+- Nova regra **Qualquer terminal**: vale para qualquer emulador de terminal conhecido (Terminal, iTerm2, Ghostty, Warp, kitty, Alacritty, WezTerm, Hyper, Tabby, Rio, Windows Terminal, PowerShell, Prompt de Comando, GNOME Terminal, Konsole, Ptyxis, Xfce Terminal, Tilix, Terminator, foot, xterm) e mostra qual está aberto ("Mantendo acordado: Ghostty"). Ao adicionar um app de terminal, o Caffeinate sugere essa regra.
+- Ajuste **Idioma** (Sistema / Português / English); o padrão segue o idioma preferido do sistema.
+- Regras sem `id` escritas à mão recebem um id estável na primeira leitura (antes, cada recarga gerava ids novos).
+- `CAFFEINATE_DATA_DIR` permite usar outro diretório de dados (testes, capturas, uso portátil).
+- Windows: "Só com terminal" passa a valer (processos abertos a partir do Windows Terminal, do console ou de um shell).
+
+## [1.0.0] - 2026-12-01 (não publicada separadamente / not published separately)
 
 ### Adicionado / Added
 - App de bandeja/barra de menus para macOS, Windows e Linux (Tauri v2).

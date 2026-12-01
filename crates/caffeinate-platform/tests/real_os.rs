@@ -26,20 +26,14 @@ fn sensors_read_the_machine_without_panicking() {
     let ac = sensors.on_ac_power();
     let mut snapshot = SystemSnapshot::new(time::OffsetDateTime::now_utc());
     sensors.fill_processes(&mut snapshot);
-    println!(
-        "lid_closed={lid} on_ac={ac} processes={}",
-        snapshot.processes.len()
-    );
+    println!("lid_closed={lid} on_ac={ac} processes={}", snapshot.processes.len());
     let me = std::env::current_exe().expect("exe");
-    let my_name = me
-        .file_name()
-        .expect("name")
-        .to_string_lossy()
-        .to_lowercase();
+    let my_name = me.file_name().expect("name").to_string_lossy().to_lowercase();
     assert!(
-        snapshot.processes.iter().any(
-            |p| p.name.to_lowercase() == my_name || my_name.starts_with(&p.name.to_lowercase())
-        ),
+        snapshot
+            .processes
+            .iter()
+            .any(|p| p.name.to_lowercase() == my_name || my_name.starts_with(&p.name.to_lowercase())),
         "the test process itself must be listed"
     );
 }
@@ -65,18 +59,11 @@ fn macos_assertions_appear_and_release() {
         .filter(|l| l.contains(&format!("Caffeinate: {reason}")))
         .collect();
     println!("{}", mine.join("\n"));
-    assert!(mine
-        .iter()
-        .any(|l| l.contains("PreventUserIdleSystemSleep")));
-    assert!(mine
-        .iter()
-        .any(|l| l.contains("PreventUserIdleDisplaySleep")));
+    assert!(mine.iter().any(|l| l.contains("PreventUserIdleSystemSleep")));
+    assert!(mine.iter().any(|l| l.contains("PreventUserIdleDisplaySleep")));
 
     keep.apply(&Hold::default()).expect("release");
-    assert!(
-        !assertions().contains(&format!("Caffeinate: {reason}")),
-        "released"
-    );
+    assert!(!assertions().contains(&format!("Caffeinate: {reason}")), "released");
 }
 
 #[cfg(windows)]
@@ -88,10 +75,7 @@ fn windows_execution_state_is_set_and_cleared() {
     keep.apply(&hold("it", false)).expect("apply");
     let during = caffeinate_platform::execution_state().expect("state");
     println!("execution state before={before:#x} during={during:#x}");
-    if let Ok(out) = std::process::Command::new("powercfg")
-        .arg("/requests")
-        .output()
-    {
+    if let Ok(out) = std::process::Command::new("powercfg").arg("/requests").output() {
         println!("{}", String::from_utf8_lossy(&out.stdout));
     }
     assert_ne!(
@@ -132,16 +116,10 @@ fn linux_logind_inhibitor_is_taken_and_released() {
     }
     let list = inhibitors().expect("systemd-inhibit --list");
     println!("{list}");
-    assert!(
-        list.contains(&format!("Caffeinate: {reason}")),
-        "inhibitor listed"
-    );
+    assert!(list.contains(&format!("Caffeinate: {reason}")), "inhibitor listed");
     keep.apply(&Hold::default()).expect("release");
     let list = inhibitors().expect("systemd-inhibit --list");
-    assert!(
-        !list.contains(&format!("Caffeinate: {reason}")),
-        "inhibitor released"
-    );
+    assert!(!list.contains(&format!("Caffeinate: {reason}")), "inhibitor released");
 }
 
 #[cfg(target_os = "linux")]
@@ -156,4 +134,25 @@ fn linux_display_hold_falls_back_without_screensaver() {
         }
     }
     keep.apply(&Hold::default()).expect("release");
+}
+
+#[test]
+fn picker_lists_terminal_programs_without_titles_or_secrets() {
+    let nodes = caffeinate_platform::process_tree();
+    let programs = caffeinate_core::programs::running_programs(&nodes);
+    for p in &programs {
+        println!("{} [{}] x{} in {:?}", p.name, p.key, p.processes, p.terminals);
+        assert!(!p.key.contains(['=', ' ', '/', '\\']), "suspicious key {}", p.key);
+    }
+}
+
+#[test]
+#[ignore = "diagnostic"]
+fn dump_tty_nodes() {
+    for n in caffeinate_platform::process_tree().iter().filter(|n| n.has_tty) {
+        println!(
+            "{} ppid={:?} name={:?} exe={:?} script={:?} term={:?}",
+            n.pid, n.parent, n.name, n.exe, n.script, n.term_program
+        );
+    }
 }

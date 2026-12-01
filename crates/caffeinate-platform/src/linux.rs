@@ -43,10 +43,7 @@ pub fn on_ac_power_in(root: &Path) -> bool {
         .map(|e| e.path())
         .filter(|dir| read(dir, "type").as_deref() == Some("Mains"))
         .collect();
-    mains.is_empty()
-        || mains
-            .iter()
-            .any(|dir| read(dir, "online").as_deref() == Some("1"))
+    mains.is_empty() || mains.iter().any(|dir| read(dir, "online").as_deref() == Some("1"))
 }
 
 /// `tty_nr` (field 7 of `/proc/<pid>/stat`) is non-zero with a controlling terminal.
@@ -162,10 +159,7 @@ mod tests {
     #[test]
     fn desktop_entry_extracts_name_and_program() {
         let text = "[Desktop Entry]\nType=Application\nName=Firefox\nName[pt]=Raposa\nExec=env MOZ=1 firefox %u\n[Desktop Action new]\nExec=firefox --new\n";
-        assert_eq!(
-            parse_desktop_entry(text),
-            Some(("Firefox".into(), "firefox".into()))
-        );
+        assert_eq!(parse_desktop_entry(text), Some(("Firefox".into(), "firefox".into())));
         assert_eq!(
             parse_desktop_entry("[Desktop Entry]\nName=x\nExec=x\nNoDisplay=true\n"),
             None
