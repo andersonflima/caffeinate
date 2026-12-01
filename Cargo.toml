@@ -1,0 +1,31 @@
+[workspace]
+resolver = "2"
+members = ["crates/caffeinate-core", "crates/caffeinate-platform", "crates/caffeinatectl"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/andersonflima/caffeinate"
+rust-version = "1.85"
+
+[workspace.dependencies]
+caffeinate-core = { path = "crates/caffeinate-core" }
+caffeinate-platform = { path = "crates/caffeinate-platform" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+time = { version = "0.3", features = ["serde", "formatting", "parsing", "local-offset", "macros"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+url = "2"
+dirs = "6"
+interprocess = "2"
+log = "0.4"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

@@ -1,0 +1,39 @@
+{
+  "enabled" : true,
+  "neverWithLidClosed" : true,
+  "rules" : [
+    {
+      "bundleID" : "com.apple.Terminal",
+      "kind" : "app",
+      "name" : "Terminal",
+      "preventDisplaySleep" : true
+    },
+    {
+      "bundleID" : "com.apple.dt.Xcode",
+      "kind" : "app",
+      "name" : "Xcode",
+      "onlyOnAC" : true
+    },
+    {
+      "kind" : "process",
+      "name" : "claude",
+      "processName" : "claude",
+      "requireTerminal" : true
+    },
+    {
+      "kind" : "process",
+      "name" : "codex",
+      "processName" : "codex",
+      "requireTerminal" : true
+    },
+    {
+      "enabled" : false,
+      "kind" : "process",
+      "name" : "ffmpeg",
+      "onlyOnAC" : true,
+      "processName" : "ffmpeg",
+      "requireTerminal" : false
+    }
+  ],
+  "version" : 1
+}
