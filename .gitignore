@@ -1,0 +1,21 @@
+# Build
+.build/
+build/
+dist/
+*.app
+DerivedData/
+.swiftpm/
+Package.resolved.orig
+# Local / editor
+.DS_Store
+*.log
+.idea/
+.vscode/
+.env
+.env.*
+!.env.example
+# Agent / scratch
+.claude/
+.crow/
+.agent/
+tmp/
