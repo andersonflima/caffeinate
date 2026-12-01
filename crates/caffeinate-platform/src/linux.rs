@@ -16,11 +16,12 @@ trait Login1Manager {
 
 /// logind `LidClosed`; false when logind is unavailable.
 pub fn lid_closed() -> bool {
-    let read = || -> zbus::Result<bool> {
-        let conn = zbus::blocking::Connection::system()?;
-        Login1ManagerProxyBlocking::new(&conn)?.lid_closed()
-    };
-    read().unwrap_or(false)
+    read_lid_closed().unwrap_or(false)
+}
+
+fn read_lid_closed() -> zbus::Result<bool> {
+    let conn = zbus::blocking::Connection::system()?;
+    Login1ManagerProxyBlocking::new(&conn)?.lid_closed()
 }
 
 /// Reads `/sys/class/power_supply`: on AC when any `Mains` supply is online,

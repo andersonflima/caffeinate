@@ -70,19 +70,19 @@ pub async fn list_apps() -> Vec<AppChoice> {
 /// Native picker for an app bundle (macOS) or executable (Windows/Linux).
 #[tauri::command]
 pub async fn choose_app(app: AppHandle, worker: State<'_, Worker>) -> Result<Option<Response>, String> {
-    let mut dialog = app.dialog().file().set_title(worker.view().strings().choose_app);
+    let dialog = app.dialog().file().set_title(worker.view().strings().choose_app);
     #[cfg(target_os = "macos")]
-    {
-        dialog = dialog.set_directory("/Applications").add_filter("App", &["app"]);
-    }
+    let dialog = dialog.set_directory("/Applications").add_filter("App", &["app"]);
     #[cfg(windows)]
-    {
-        if let Some(start_menu) = std::env::var_os("ProgramData") {
-            dialog =
-                dialog.set_directory(std::path::Path::new(&start_menu).join(r"Microsoft\Windows\Start Menu\Programs"));
-        }
-        dialog = dialog.add_filter("App", &["exe", "lnk"]);
-    }
+    let dialog = {
+        let start_menu = std::env::var_os("ProgramData")
+            .map(|data| std::path::Path::new(&data).join(r"Microsoft\Windows\Start Menu\Programs"));
+        let dialog = match start_menu {
+            Some(dir) => dialog.set_directory(dir),
+            None => dialog,
+        };
+        dialog.add_filter("App", &["exe", "lnk"])
+    };
     let Some(picked) = dialog.blocking_pick_file() else {
         return Ok(None);
     };

@@ -2,7 +2,7 @@
 //! [`Command`] line in, one JSON [`Response`] line out. Unix uses a socket file
 //! in the config directory (user-only); Windows uses a named pipe.
 
-use crate::{Command, ConfigStore, Response, SOCKET_NAME};
+use crate::{Command, Response, SOCKET_NAME};
 use interprocess::local_socket::{prelude::*, ListenerOptions, Name, Stream};
 use std::io::{self, BufRead, BufReader, Write};
 
@@ -16,7 +16,7 @@ pub fn socket_name() -> io::Result<Name<'static>> {
     #[cfg(not(windows))]
     {
         use interprocess::local_socket::GenericFilePath;
-        let dir = ConfigStore::default_dir();
+        let dir = crate::ConfigStore::default_dir();
         std::fs::create_dir_all(&dir)?;
         socket_path(&dir).to_fs_name::<GenericFilePath>()
     }
