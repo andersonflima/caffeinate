@@ -249,10 +249,7 @@ fn terminal_comes_from_environment_when_ancestry_is_hidden() {
 #[test]
 fn bare_words_after_an_interpreter_are_not_scripts() {
     assert_eq!(script_name("node", &args(&["node", "someuser"])), None);
-    assert_eq!(
-        script_name("node", &args(&["node", "session_token=abc"])),
-        None
-    );
+    assert_eq!(script_name("node", &args(&["node", "session_token=abc"])), None);
     assert_eq!(
         script_name("node", &args(&["node", "/x/token=abc/run.js"])),
         None,
