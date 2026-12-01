@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/caffeinate-core", "crates/caffeinate-platform", "crates/caffeinatectl"]
+members = ["crates/caffeinate-core", "crates/caffeinate-platform", "crates/caffeinatectl", "src-tauri"]
 
 [workspace.package]
 version = "1.0.0"

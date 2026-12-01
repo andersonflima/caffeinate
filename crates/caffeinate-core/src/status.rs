@@ -22,6 +22,9 @@ pub struct StatusReport {
 impl StatusReport {
     /// Same report ignoring `updated_at` (avoids rewriting an unchanged file).
     pub fn same_as(&self, other: &StatusReport) -> bool {
-        StatusReport { updated_at: other.updated_at, ..self.clone() } == *other
+        StatusReport {
+            updated_at: other.updated_at,
+            ..self.clone()
+        } == *other
     }
 }

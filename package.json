@@ -1,0 +1,15 @@
+{
+  "name": "caffeinate",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Tauri CLI wrapper for building Caffeinate.",
+  "license": "MIT",
+  "scripts": {
+    "tauri": "tauri",
+    "build": "tauri build",
+    "dev": "tauri dev"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.0"
+  }
+}

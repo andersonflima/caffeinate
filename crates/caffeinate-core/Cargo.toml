@@ -15,6 +15,10 @@ time.workspace = true
 uuid.workspace = true
 url.workspace = true
 dirs.workspace = true
+interprocess = { workspace = true, optional = true }
+
+[features]
+ipc = ["dep:interprocess"]
 
 [dev-dependencies]
 tempfile = "3"

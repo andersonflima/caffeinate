@@ -25,7 +25,11 @@ pub struct AppConfig {
     #[serde(default = "yes")]
     pub never_with_lid_closed: bool,
     /// While set and in the future, nothing is held.
-    #[serde(default, with = "time::serde::rfc3339::option", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        with = "time::serde::rfc3339::option",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub paused_until: Option<OffsetDateTime>,
     #[serde(default)]
     pub rules: Vec<Rule>,
@@ -33,7 +37,13 @@ pub struct AppConfig {
 
 impl Default for AppConfig {
     fn default() -> Self {
-        Self { version: 1, enabled: true, never_with_lid_closed: true, paused_until: None, rules: Vec::new() }
+        Self {
+            version: 1,
+            enabled: true,
+            never_with_lid_closed: true,
+            paused_until: None,
+            rules: Vec::new(),
+        }
     }
 }
 
@@ -80,7 +90,9 @@ impl ConfigStore {
     /// `~/Library/Application Support/Caffeinate` (macOS), `%APPDATA%\Caffeinate`
     /// (Windows), `$XDG_CONFIG_HOME/Caffeinate` (Linux).
     pub fn default_dir() -> PathBuf {
-        dirs::config_dir().unwrap_or_else(std::env::temp_dir).join(crate::APP_NAME)
+        dirs::config_dir()
+            .unwrap_or_else(std::env::temp_dir)
+            .join(crate::APP_NAME)
     }
 
     pub fn default_store() -> Self {
@@ -100,7 +112,9 @@ impl ConfigStore {
     }
 
     pub fn modified(&self) -> Option<SystemTime> {
-        std::fs::metadata(self.rules_path()).and_then(|m| m.modified()).ok()
+        std::fs::metadata(self.rules_path())
+            .and_then(|m| m.modified())
+            .ok()
     }
 
     pub fn load(&self) -> Result<AppConfig, StoreError> {

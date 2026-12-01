@@ -16,8 +16,12 @@ type IoObject = u32;
 extern "C" {
     fn IOServiceMatching(name: *const std::ffi::c_char) -> *mut c_void;
     fn IOServiceGetMatchingService(main_port: u32, matching: *mut c_void) -> IoObject;
-    fn IORegistryEntryCreateCFProperty(entry: IoObject, key: CFStringRef, allocator: *const c_void, options: u32)
-        -> *const c_void;
+    fn IORegistryEntryCreateCFProperty(
+        entry: IoObject,
+        key: CFStringRef,
+        allocator: *const c_void,
+        options: u32,
+    ) -> *const c_void;
     fn IOObjectRelease(object: IoObject) -> i32;
     fn IOPSCopyPowerSourcesInfo() -> *const c_void;
     fn IOPSGetProvidingPowerSourceType(snapshot: *const c_void) -> CFStringRef;
@@ -38,7 +42,8 @@ pub fn lid_closed() -> bool {
             return false;
         }
         let key = CFString::from_static_string("AppleClamshellState");
-        let value = IORegistryEntryCreateCFProperty(root, key.as_concrete_TypeRef(), std::ptr::null(), 0);
+        let value =
+            IORegistryEntryCreateCFProperty(root, key.as_concrete_TypeRef(), std::ptr::null(), 0);
         IOObjectRelease(root);
         if value.is_null() {
             return false;
@@ -72,7 +77,13 @@ pub fn has_terminal(pid: u32) -> bool {
     let size = std::mem::size_of::<libc::proc_bsdinfo>() as i32;
     // SAFETY: `info` is a properly sized, writable proc_bsdinfo.
     let written = unsafe {
-        libc::proc_pidinfo(pid as i32, libc::PROC_PIDTBSDINFO, 0, (&mut info as *mut libc::proc_bsdinfo).cast(), size)
+        libc::proc_pidinfo(
+            pid as i32,
+            libc::PROC_PIDTBSDINFO,
+            0,
+            (&mut info as *mut libc::proc_bsdinfo).cast(),
+            size,
+        )
     };
     written == size && info.e_tdev != u32::MAX
 }
@@ -83,11 +94,15 @@ pub fn bundle_of(exe: &str) -> Option<&str> {
 }
 
 fn info_plist(bundle: &Path) -> Option<plist::Dictionary> {
-    plist::Value::from_file(bundle.join("Contents/Info.plist")).ok()?.into_dictionary()
+    plist::Value::from_file(bundle.join("Contents/Info.plist"))
+        .ok()?
+        .into_dictionary()
 }
 
 fn plist_string(dict: &plist::Dictionary, key: &str) -> Option<String> {
-    dict.get(key).and_then(plist::Value::as_string).map(str::to_owned)
+    dict.get(key)
+        .and_then(plist::Value::as_string)
+        .map(str::to_owned)
 }
 
 /// Caches bundle identifiers by bundle path.
@@ -99,7 +114,9 @@ impl BundleIdCache {
         let bundle = bundle_of(exe)?;
         self.0
             .entry(bundle.to_owned())
-            .or_insert_with(|| info_plist(Path::new(bundle)).and_then(|d| plist_string(&d, "CFBundleIdentifier")))
+            .or_insert_with(|| {
+                info_plist(Path::new(bundle)).and_then(|d| plist_string(&d, "CFBundleIdentifier"))
+            })
             .clone()
     }
 }
@@ -110,8 +127,14 @@ fn candidate(bundle: &Path, running: bool) -> Option<AppCandidate> {
         .or_else(|| plist_string(&dict, "CFBundleName"))
         .unwrap_or_else(|| caffeinate_core::rule::file_stem(&bundle.to_string_lossy()));
     // Skip background-only agents and helpers.
-    let agent = dict.get("LSUIElement").and_then(plist::Value::as_boolean).unwrap_or(false)
-        || dict.get("LSBackgroundOnly").and_then(plist::Value::as_boolean).unwrap_or(false);
+    let agent = dict
+        .get("LSUIElement")
+        .and_then(plist::Value::as_boolean)
+        .unwrap_or(false)
+        || dict
+            .get("LSBackgroundOnly")
+            .and_then(plist::Value::as_boolean)
+            .unwrap_or(false);
     if agent && !running {
         return None;
     }
@@ -124,11 +147,15 @@ fn candidate(bundle: &Path, running: bool) -> Option<AppCandidate> {
 }
 
 fn app_dirs() -> Vec<std::path::PathBuf> {
-    let mut dirs: Vec<std::path::PathBuf> =
-        ["/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities"]
-            .iter()
-            .map(Into::into)
-            .collect();
+    let mut dirs: Vec<std::path::PathBuf> = [
+        "/Applications",
+        "/Applications/Utilities",
+        "/System/Applications",
+        "/System/Applications/Utilities",
+    ]
+    .iter()
+    .map(Into::into)
+    .collect();
     if let Some(home) = std::env::var_os("HOME") {
         dirs.push(Path::new(&home).join("Applications"));
     }
@@ -149,7 +176,9 @@ pub fn installed_apps() -> Vec<AppCandidate> {
 
 pub fn running_apps() -> Vec<AppCandidate> {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
-    let Ok(mut system) = System::new() else { return Vec::new() };
+    let Ok(mut system) = System::new() else {
+        return Vec::new();
+    };
     system.refresh_processes_specifics(
         ProcessesToUpdate::All,
         true,
@@ -166,7 +195,9 @@ pub fn running_apps() -> Vec<AppCandidate> {
             exe.strip_prefix(&format!("{bundle}/Contents/MacOS/"))?;
             seen.insert(bundle.clone()).then_some(bundle)
         })
-        .filter(|bundle| !bundle.starts_with("/System/Library/") && !bundle.starts_with("/Library/Apple/"))
+        .filter(|bundle| {
+            !bundle.starts_with("/System/Library/") && !bundle.starts_with("/Library/Apple/")
+        })
         .filter_map(|bundle| candidate(Path::new(&bundle), true))
         .collect()
 }
@@ -179,6 +210,10 @@ pub fn resolve_executable(wanted: &str) -> Option<ResolvedApp> {
             let exe = plist_string(&dict, "CFBundleExecutable")?;
             (exe.to_lowercase() == wanted).then_some(app)
         })
-        .map(|app| ResolvedApp { name: app.name, bundle_id: app.bundle_id, path: Some(app.path) })
+        .map(|app| ResolvedApp {
+            name: app.name,
+            bundle_id: app.bundle_id,
+            path: Some(app.path),
+        })
         .next()
 }

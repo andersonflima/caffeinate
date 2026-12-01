@@ -7,12 +7,13 @@ use windows_sys::core::GUID;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Power::{
-    CallNtPowerInformation, GetSystemPowerStatus, RegisterPowerSettingNotification, SystemExecutionState,
-    POWERBROADCAST_SETTING, SYSTEM_POWER_STATUS,
+    CallNtPowerInformation, GetSystemPowerStatus, RegisterPowerSettingNotification,
+    SystemExecutionState, POWERBROADCAST_SETTING, SYSTEM_POWER_STATUS,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, RegisterClassW, TranslateMessage,
-    DEVICE_NOTIFY_WINDOW_HANDLE, HWND_MESSAGE, MSG, PBT_POWERSETTINGCHANGE, WM_POWERBROADCAST, WNDCLASSW,
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, RegisterClassW,
+    TranslateMessage, DEVICE_NOTIFY_WINDOW_HANDLE, HWND_MESSAGE, MSG, PBT_POWERSETTINGCHANGE,
+    WM_POWERBROADCAST, WNDCLASSW,
 };
 
 const GUID_LIDSWITCH_STATE_CHANGE: GUID = GUID::from_u128(0xba3e0f4d_b817_4094_a2d1_d56379e6a0f3);
@@ -33,19 +34,30 @@ pub fn lid_closed() -> bool {
 /// Starts the listener thread once.
 pub fn start_lid_listener() {
     START.call_once(|| {
-        let spawned = std::thread::Builder::new().name("caffeinate-lid".into()).spawn(run_listener);
+        let spawned = std::thread::Builder::new()
+            .name("caffeinate-lid".into())
+            .spawn(run_listener);
         if let Err(e) = spawned {
             eprintln!("caffeinate: lid listener not started: {e}");
         }
     });
 }
 
-unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn window_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     if msg == WM_POWERBROADCAST && wparam == PBT_POWERSETTINGCHANGE as usize && lparam != 0 {
         // SAFETY: for PBT_POWERSETTINGCHANGE, lparam points to a POWERBROADCAST_SETTING.
         let setting = unsafe { &*(lparam as *const POWERBROADCAST_SETTING) };
         if guid_eq(&setting.PowerSetting, &GUID_LIDSWITCH_STATE_CHANGE) && setting.DataLength >= 1 {
-            let state = if setting.Data[0] == 0 { LID_CLOSED } else { LID_OPEN };
+            let state = if setting.Data[0] == 0 {
+                LID_CLOSED
+            } else {
+                LID_OPEN
+            };
             LID.store(state, Ordering::Relaxed);
         }
         return 1;
@@ -102,7 +114,13 @@ fn run_listener() {
             eprintln!("caffeinate: CreateWindowExW failed");
             return;
         }
-        if RegisterPowerSettingNotification(hwnd, &GUID_LIDSWITCH_STATE_CHANGE, DEVICE_NOTIFY_WINDOW_HANDLE).is_null() {
+        if RegisterPowerSettingNotification(
+            hwnd,
+            &GUID_LIDSWITCH_STATE_CHANGE,
+            DEVICE_NOTIFY_WINDOW_HANDLE,
+        )
+        .is_null()
+        {
             eprintln!("caffeinate: RegisterPowerSettingNotification failed");
             return;
         }

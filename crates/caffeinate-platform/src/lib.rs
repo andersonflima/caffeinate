@@ -26,7 +26,7 @@ pub use keep_awake::OsKeepAwake;
 pub use power::{is_lid_closed, is_on_ac_power};
 pub use processes::OsSensors;
 
-#[cfg(windows)]
-pub use crate::windows::execution_state;
 #[cfg(target_os = "macos")]
 pub use crate::macos::bundle_of;
+#[cfg(windows)]
+pub use crate::windows::execution_state;

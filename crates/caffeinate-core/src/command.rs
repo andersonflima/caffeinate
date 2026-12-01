@@ -11,22 +11,39 @@ pub const MAX_PAUSE_MINUTES: u32 = 7 * 24 * 60;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "camelCase")]
 pub enum Command {
-    Pause { minutes: u32 },
+    Pause {
+        minutes: u32,
+    },
     PauseUntilTomorrow,
     Resume,
     Enable,
     Disable,
     Status,
     /// Import a list of process names from a local file.
-    Import { path: String, options: ImportOptions },
+    Import {
+        path: String,
+        options: ImportOptions,
+    },
     /// Diagnostic override of the lid sensor (`None` = real sensor).
-    SimulateLid { closed: Option<bool> },
+    SimulateLid {
+        closed: Option<bool>,
+    },
     /// Diagnostic override of the power source (`None` = real sensor).
-    SimulatePower { on_ac: Option<bool> },
-    SetNeverWithLidClosed { value: bool },
-    AddRule { rule: Rule },
-    UpdateRule { rule: Rule },
-    RemoveRule { id: Uuid },
+    SimulatePower {
+        on_ac: Option<bool>,
+    },
+    SetNeverWithLidClosed {
+        value: bool,
+    },
+    AddRule {
+        rule: Rule,
+    },
+    UpdateRule {
+        rule: Rule,
+    },
+    RemoveRule {
+        id: Uuid,
+    },
 }
 
 /// Reply to a [`Command`].
@@ -59,7 +76,11 @@ impl Command {
             .map(str::to_owned)
             .unwrap_or_else(|| url.path().trim_matches('/').to_owned())
             .to_lowercase();
-        let query = |key: &str| url.query_pairs().find(|(k, _)| k.eq_ignore_ascii_case(key)).map(|(_, v)| v.into_owned());
+        let query = |key: &str| {
+            url.query_pairs()
+                .find(|(k, _)| k.eq_ignore_ascii_case(key))
+                .map(|(_, v)| v.into_owned())
+        };
 
         match action.as_str() {
             "pause" => {
@@ -81,6 +102,8 @@ impl Command {
 
     /// A validated pause (1 minute to 7 days).
     pub fn pause(minutes: u32) -> Option<Command> {
-        (1..=MAX_PAUSE_MINUTES).contains(&minutes).then_some(Command::Pause { minutes })
+        (1..=MAX_PAUSE_MINUTES)
+            .contains(&minutes)
+            .then_some(Command::Pause { minutes })
     }
 }

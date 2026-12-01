@@ -9,6 +9,8 @@ pub mod controller;
 pub mod engine;
 pub mod i18n;
 pub mod importer;
+#[cfg(feature = "ipc")]
+pub mod ipc;
 pub mod pause;
 pub mod rule;
 pub mod snapshot;

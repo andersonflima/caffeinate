@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Caffeinate</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <header class="hero">
+      <img src="icon.png" alt="" width="56" height="56">
+      <div>
+        <h1 data-s="windowTitle">Caffeinate</h1>
+        <p id="summary" class="summary" aria-live="polite"></p>
+      </div>
+    </header>
+
+    <section aria-labelledby="general-h">
+      <h2 id="general-h" data-s="general"></h2>
+      <div class="card">
+        <label class="row switch-row"><span data-s="enabled"></span><input type="checkbox" role="switch" id="enabled"></label>
+        <label class="row switch-row">
+          <span><span data-s="neverLidClosed"></span><small data-s="neverLidClosedHelp"></small></span>
+          <input type="checkbox" role="switch" id="lid">
+        </label>
+        <label class="row switch-row"><span data-s="launchAtLogin"></span><input type="checkbox" role="switch" id="autostart"></label>
+      </div>
+    </section>
+
+    <section aria-labelledby="rules-h">
+      <h2 id="rules-h" data-s="rules"></h2>
+      <div class="card">
+        <ul id="rules" class="rules"></ul>
+        <p id="empty" class="empty" data-s="emptyRules" hidden></p>
+        <div class="row add-row">
+          <button type="button" id="add-running" data-s="addRunningApp" aria-haspopup="dialog"></button>
+          <button type="button" id="choose-app" data-s="chooseApp"></button>
+          <button type="button" id="add-process" data-s="addProcess"></button>
+        </div>
+        <form id="process-form" class="row process-form" hidden>
+          <input id="process-name" autocomplete="off" spellcheck="false" maxlength="64" required>
+          <button type="submit" class="primary" data-s="add"></button>
+          <button type="button" id="process-cancel" data-s="cancel"></button>
+        </form>
+      </div>
+      <p class="help" data-s="rulesHelp"></p>
+    </section>
+
+    <section aria-labelledby="file-h">
+      <h2 id="file-h" data-s="configFile"></h2>
+      <div class="card">
+        <div class="row file-row"><code id="rules-path"></code><button type="button" id="reveal" data-s="revealConfig"></button></div>
+      </div>
+      <p class="help" data-s="configHelp"></p>
+    </section>
+  </main>
+
+  <dialog id="apps-dialog">
+    <form method="dialog" class="apps">
+      <input type="search" id="apps-search" autocomplete="off" spellcheck="false">
+      <ul id="apps-list" class="apps-list" role="listbox"></ul>
+      <p id="apps-empty" class="empty" data-s="noAppsFound" hidden></p>
+      <div class="dialog-actions"><button value="cancel" data-s="cancel"></button></div>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>

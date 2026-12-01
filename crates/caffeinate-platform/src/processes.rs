@@ -42,11 +42,16 @@ impl OsSensors {
     }
 
     fn refresh(&mut self) {
-        if self.last_refresh.is_some_and(|t| t.elapsed() < Self::PROCESS_REFRESH) {
+        if self
+            .last_refresh
+            .is_some_and(|t| t.elapsed() < Self::PROCESS_REFRESH)
+        {
             return;
         }
         self.last_refresh = Some(Instant::now());
-        let Some(system) = self.system.as_mut() else { return };
+        let Some(system) = self.system.as_mut() else {
+            return;
+        };
         system.refresh_processes_specifics(
             ProcessesToUpdate::All,
             true,
@@ -61,11 +66,18 @@ impl OsSensors {
             }
             let exe = process.exe().map(|p| p.to_string_lossy().into_owned());
             #[cfg(target_os = "macos")]
-            if let Some(id) = exe.as_deref().and_then(|e| self.bundle_ids.bundle_id_for_exe(e)) {
+            if let Some(id) = exe
+                .as_deref()
+                .and_then(|e| self.bundle_ids.bundle_id_for_exe(e))
+            {
                 self.bundles.insert(id.to_lowercase());
             }
             let has_terminal = has_terminal(pid.as_u32());
-            self.processes.push(ObservedProcess { name, exe, has_terminal });
+            self.processes.push(ObservedProcess {
+                name,
+                exe,
+                has_terminal,
+            });
         }
     }
 }

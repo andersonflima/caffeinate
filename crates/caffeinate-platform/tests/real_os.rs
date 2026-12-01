@@ -7,7 +7,11 @@ use caffeinate_core::{Hold, KeepAwake, Sensors, SystemSnapshot};
 use caffeinate_platform::{OsKeepAwake, OsSensors};
 
 fn hold(reason: &str, display: bool) -> Hold {
-    Hold { system: true, display, reason: reason.to_owned() }
+    Hold {
+        system: true,
+        display,
+        reason: reason.to_owned(),
+    }
 }
 
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -22,19 +26,30 @@ fn sensors_read_the_machine_without_panicking() {
     let ac = sensors.on_ac_power();
     let mut snapshot = SystemSnapshot::new(time::OffsetDateTime::now_utc());
     sensors.fill_processes(&mut snapshot);
-    println!("lid_closed={lid} on_ac={ac} processes={}", snapshot.processes.len());
+    println!(
+        "lid_closed={lid} on_ac={ac} processes={}",
+        snapshot.processes.len()
+    );
     let me = std::env::current_exe().expect("exe");
-    let my_name = me.file_name().expect("name").to_string_lossy().to_lowercase();
+    let my_name = me
+        .file_name()
+        .expect("name")
+        .to_string_lossy()
+        .to_lowercase();
     assert!(
-        snapshot.processes.iter().any(|p| p.name.to_lowercase() == my_name
-            || my_name.starts_with(&p.name.to_lowercase())),
+        snapshot.processes.iter().any(
+            |p| p.name.to_lowercase() == my_name || my_name.starts_with(&p.name.to_lowercase())
+        ),
         "the test process itself must be listed"
     );
 }
 
 #[cfg(target_os = "macos")]
 fn assertions() -> String {
-    let out = std::process::Command::new("pmset").args(["-g", "assertions"]).output().expect("pmset");
+    let out = std::process::Command::new("pmset")
+        .args(["-g", "assertions"])
+        .output()
+        .expect("pmset");
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
@@ -45,13 +60,23 @@ fn macos_assertions_appear_and_release() {
     let mut keep = OsKeepAwake::new();
     keep.apply(&hold(&reason, true)).expect("apply");
     let held = assertions();
-    let mine: Vec<&str> = held.lines().filter(|l| l.contains(&format!("Caffeinate: {reason}"))).collect();
+    let mine: Vec<&str> = held
+        .lines()
+        .filter(|l| l.contains(&format!("Caffeinate: {reason}")))
+        .collect();
     println!("{}", mine.join("\n"));
-    assert!(mine.iter().any(|l| l.contains("PreventUserIdleSystemSleep")));
-    assert!(mine.iter().any(|l| l.contains("PreventUserIdleDisplaySleep")));
+    assert!(mine
+        .iter()
+        .any(|l| l.contains("PreventUserIdleSystemSleep")));
+    assert!(mine
+        .iter()
+        .any(|l| l.contains("PreventUserIdleDisplaySleep")));
 
     keep.apply(&Hold::default()).expect("release");
-    assert!(!assertions().contains(&format!("Caffeinate: {reason}")), "released");
+    assert!(
+        !assertions().contains(&format!("Caffeinate: {reason}")),
+        "released"
+    );
 }
 
 #[cfg(windows)]
@@ -63,20 +88,36 @@ fn windows_execution_state_is_set_and_cleared() {
     keep.apply(&hold("it", false)).expect("apply");
     let during = caffeinate_platform::execution_state().expect("state");
     println!("execution state before={before:#x} during={during:#x}");
-    if let Ok(out) = std::process::Command::new("powercfg").arg("/requests").output() {
+    if let Ok(out) = std::process::Command::new("powercfg")
+        .arg("/requests")
+        .output()
+    {
         println!("{}", String::from_utf8_lossy(&out.stdout));
     }
-    assert_ne!(during & ES_SYSTEM_REQUIRED, 0, "ES_SYSTEM_REQUIRED must be set while holding");
+    assert_ne!(
+        during & ES_SYSTEM_REQUIRED,
+        0,
+        "ES_SYSTEM_REQUIRED must be set while holding"
+    );
     keep.apply(&Hold::default()).expect("release");
     let after = caffeinate_platform::execution_state().expect("state");
     println!("after={after:#x}");
-    assert_eq!(after & ES_SYSTEM_REQUIRED, before & ES_SYSTEM_REQUIRED, "restored after release");
+    assert_eq!(
+        after & ES_SYSTEM_REQUIRED,
+        before & ES_SYSTEM_REQUIRED,
+        "restored after release"
+    );
 }
 
 #[cfg(target_os = "linux")]
 fn inhibitors() -> Option<String> {
-    let out = std::process::Command::new("systemd-inhibit").args(["--list", "--no-pager"]).output().ok()?;
-    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+    let out = std::process::Command::new("systemd-inhibit")
+        .args(["--list", "--no-pager"])
+        .output()
+        .ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 #[cfg(target_os = "linux")]
@@ -91,10 +132,16 @@ fn linux_logind_inhibitor_is_taken_and_released() {
     }
     let list = inhibitors().expect("systemd-inhibit --list");
     println!("{list}");
-    assert!(list.contains(&format!("Caffeinate: {reason}")), "inhibitor listed");
+    assert!(
+        list.contains(&format!("Caffeinate: {reason}")),
+        "inhibitor listed"
+    );
     keep.apply(&Hold::default()).expect("release");
     let list = inhibitors().expect("systemd-inhibit --list");
-    assert!(!list.contains(&format!("Caffeinate: {reason}")), "inhibitor released");
+    assert!(
+        !list.contains(&format!("Caffeinate: {reason}")),
+        "inhibitor released"
+    );
 }
 
 #[cfg(target_os = "linux")]

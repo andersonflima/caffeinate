@@ -45,21 +45,34 @@ impl Decision {
 
     /// One-line status in the given language; `time` formats pause ends.
     pub fn summary(&self, s: &Strings, time: impl Fn(OffsetDateTime) -> String) -> String {
-        let names = |rules: &[Rule]| rules.iter().map(|r| r.name.as_str()).collect::<Vec<_>>().join(", ");
+        let names = |rules: &[Rule]| {
+            rules
+                .iter()
+                .map(|r| r.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
         match &self.state {
             DecisionState::Disabled => s.status_disabled.to_owned(),
             DecisionState::Paused(until) => s.status_paused_until.replace("{time}", &time(*until)),
             DecisionState::LidClosed => s.status_lid_closed.to_owned(),
-            DecisionState::OnBattery => s.status_on_battery.replace("{names}", &names(&self.waiting_for_ac)),
+            DecisionState::OnBattery => s
+                .status_on_battery
+                .replace("{names}", &names(&self.waiting_for_ac)),
             DecisionState::Idle => s.status_idle.to_owned(),
-            DecisionState::Holding => s.status_holding.replace("{names}", &names(&self.active_rules)),
+            DecisionState::Holding => s
+                .status_holding
+                .replace("{names}", &names(&self.active_rules)),
         }
     }
 }
 
 fn normalize_exe_name(name: &str) -> String {
     let lower = name.to_lowercase();
-    lower.strip_suffix(".exe").map(str::to_owned).unwrap_or(lower)
+    lower
+        .strip_suffix(".exe")
+        .map(str::to_owned)
+        .unwrap_or(lower)
 }
 
 fn normalize_path(path: &str) -> String {
@@ -75,14 +88,22 @@ pub fn matches(rule: &Rule, snapshot: &SystemSnapshot) -> bool {
                 .as_deref()
                 .filter(|id| !id.is_empty())
                 .is_some_and(|id| snapshot.running_bundle_ids.contains(&id.to_lowercase()));
-            let by_path = rule.app_path.as_deref().filter(|p| !p.is_empty()).is_some_and(|path| {
-                let wanted = normalize_path(path);
-                let prefix = format!("{wanted}/");
-                snapshot.processes.iter().filter_map(|p| p.exe.as_deref()).any(|exe| {
-                    let exe = normalize_path(exe);
-                    exe == wanted || exe.starts_with(&prefix)
-                })
-            });
+            let by_path = rule
+                .app_path
+                .as_deref()
+                .filter(|p| !p.is_empty())
+                .is_some_and(|path| {
+                    let wanted = normalize_path(path);
+                    let prefix = format!("{wanted}/");
+                    snapshot
+                        .processes
+                        .iter()
+                        .filter_map(|p| p.exe.as_deref())
+                        .any(|exe| {
+                            let exe = normalize_path(exe);
+                            exe == wanted || exe.starts_with(&prefix)
+                        })
+                });
             by_bundle || by_path
         }
         RuleKind::Process => {
@@ -117,8 +138,15 @@ pub fn evaluate(config: &AppConfig, snapshot: &SystemSnapshot) -> Decision {
         .partition(|r| !r.only_on_ac || snapshot.on_ac_power);
 
     if active.is_empty() {
-        let state = if waiting.is_empty() { DecisionState::Idle } else { DecisionState::OnBattery };
-        return Decision { waiting_for_ac: waiting, ..Decision::none(state) };
+        let state = if waiting.is_empty() {
+            DecisionState::Idle
+        } else {
+            DecisionState::OnBattery
+        };
+        return Decision {
+            waiting_for_ac: waiting,
+            ..Decision::none(state)
+        };
     }
     Decision {
         state: DecisionState::Holding,

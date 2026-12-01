@@ -30,19 +30,32 @@ pub fn on_ac_power() -> bool {
 }
 
 pub fn on_ac_power_in(root: &Path) -> bool {
-    let Ok(entries) = std::fs::read_dir(root) else { return true };
-    let read = |dir: &Path, file: &str| std::fs::read_to_string(dir.join(file)).map(|s| s.trim().to_owned()).ok();
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return true;
+    };
+    let read = |dir: &Path, file: &str| {
+        std::fs::read_to_string(dir.join(file))
+            .map(|s| s.trim().to_owned())
+            .ok()
+    };
     let mains: Vec<PathBuf> = entries
         .flatten()
         .map(|e| e.path())
         .filter(|dir| read(dir, "type").as_deref() == Some("Mains"))
         .collect();
-    mains.is_empty() || mains.iter().any(|dir| read(dir, "online").as_deref() == Some("1"))
+    mains.is_empty()
+        || mains
+            .iter()
+            .any(|dir| read(dir, "online").as_deref() == Some("1"))
 }
 
 /// `tty_nr` (field 7 of `/proc/<pid>/stat`) is non-zero with a controlling terminal.
 pub fn has_terminal(pid: u32) -> bool {
-    std::fs::read_to_string(format!("/proc/{pid}/stat")).ok().as_deref().and_then(tty_nr).is_some_and(|tty| tty != 0)
+    std::fs::read_to_string(format!("/proc/{pid}/stat"))
+        .ok()
+        .as_deref()
+        .and_then(tty_nr)
+        .is_some_and(|tty| tty != 0)
 }
 
 /// Parses `tty_nr` from a stat line (the command name may contain spaces/parens).
@@ -52,10 +65,14 @@ pub fn tty_nr(stat: &str) -> Option<i64> {
 }
 
 fn desktop_dirs() -> Vec<PathBuf> {
-    let mut dirs = vec![PathBuf::from("/usr/share/applications"), PathBuf::from("/usr/local/share/applications")];
-    if let Some(data) = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).or_else(|| {
-        std::env::var_os("HOME").map(|h| Path::new(&h).join(".local/share"))
-    }) {
+    let mut dirs = vec![
+        PathBuf::from("/usr/share/applications"),
+        PathBuf::from("/usr/local/share/applications"),
+    ];
+    if let Some(data) = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| Path::new(&h).join(".local/share")))
+    {
         dirs.push(data.join("applications"));
     }
     dirs.push(PathBuf::from("/var/lib/flatpak/exports/share/applications"));
@@ -102,7 +119,12 @@ fn which(program: &str) -> Option<String> {
         .split(':')
         .map(|dir| Path::new(dir).join(program))
         .find(|path| path.is_file())
-        .map(|path| std::fs::canonicalize(&path).unwrap_or(path).to_string_lossy().into_owned())
+        .map(|path| {
+            std::fs::canonicalize(&path)
+                .unwrap_or(path)
+                .to_string_lossy()
+                .into_owned()
+        })
 }
 
 pub fn installed_apps() -> Vec<AppCandidate> {
@@ -116,7 +138,12 @@ pub fn installed_apps() -> Vec<AppCandidate> {
         .filter_map(|p| std::fs::read_to_string(p).ok())
         .filter_map(|text| parse_desktop_entry(&text))
         .filter_map(|(name, program)| {
-            Some(AppCandidate { name, bundle_id: None, path: which(&program)?, running: false })
+            Some(AppCandidate {
+                name,
+                bundle_id: None,
+                path: which(&program)?,
+                running: false,
+            })
         })
         .collect()
 }
@@ -135,8 +162,14 @@ mod tests {
     #[test]
     fn desktop_entry_extracts_name_and_program() {
         let text = "[Desktop Entry]\nType=Application\nName=Firefox\nName[pt]=Raposa\nExec=env MOZ=1 firefox %u\n[Desktop Action new]\nExec=firefox --new\n";
-        assert_eq!(parse_desktop_entry(text), Some(("Firefox".into(), "firefox".into())));
-        assert_eq!(parse_desktop_entry("[Desktop Entry]\nName=x\nExec=x\nNoDisplay=true\n"), None);
+        assert_eq!(
+            parse_desktop_entry(text),
+            Some(("Firefox".into(), "firefox".into()))
+        );
+        assert_eq!(
+            parse_desktop_entry("[Desktop Entry]\nName=x\nExec=x\nNoDisplay=true\n"),
+            None
+        );
     }
 
     #[test]

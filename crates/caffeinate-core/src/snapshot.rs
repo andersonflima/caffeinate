@@ -14,7 +14,11 @@ pub struct ObservedProcess {
 
 impl ObservedProcess {
     pub fn new(name: &str, has_terminal: bool) -> Self {
-        Self { name: name.to_owned(), exe: None, has_terminal }
+        Self {
+            name: name.to_owned(),
+            exe: None,
+            has_terminal,
+        }
     }
 
     pub fn with_exe(mut self, exe: &str) -> Self {

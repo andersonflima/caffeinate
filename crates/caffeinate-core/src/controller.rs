@@ -122,8 +122,14 @@ impl<K: KeepAwake, S: Sensors> Controller<K, S> {
         }
 
         let mut snapshot = SystemSnapshot::new(now);
-        snapshot.lid_closed = self.overrides.lid_closed.unwrap_or_else(|| self.sensors.lid_closed());
-        snapshot.on_ac_power = self.overrides.on_ac_power.unwrap_or_else(|| self.sensors.on_ac_power());
+        snapshot.lid_closed = self
+            .overrides
+            .lid_closed
+            .unwrap_or_else(|| self.sensors.lid_closed());
+        snapshot.on_ac_power = self
+            .overrides
+            .on_ac_power
+            .unwrap_or_else(|| self.sensors.on_ac_power());
         if self.config.rules.iter().any(|r| r.enabled) {
             self.sensors.fill_processes(&mut snapshot);
         }
@@ -132,7 +138,12 @@ impl<K: KeepAwake, S: Sensors> Controller<K, S> {
         let hold = Hold {
             system: decision.prevent_system_sleep,
             display: decision.prevent_display_sleep,
-            reason: decision.active_rules.iter().map(|r| r.name.as_str()).collect::<Vec<_>>().join(", "),
+            reason: decision
+                .active_rules
+                .iter()
+                .map(|r| r.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", "),
         };
         if hold != self.held {
             match self.keep.apply(&hold) {
@@ -198,7 +209,11 @@ impl<K: KeepAwake, S: Sensors> Controller<K, S> {
             Command::AddRule { rule } => {
                 let mut added = false;
                 self.update(|c| added = c.add(rule));
-                if added { String::new() } else { "rule already exists".to_owned() }
+                if added {
+                    String::new()
+                } else {
+                    "rule already exists".to_owned()
+                }
             }
             Command::UpdateRule { rule } => {
                 self.update(|c| {
@@ -244,19 +259,31 @@ impl<K: KeepAwake, S: Sensors> Controller<K, S> {
     }
 
     fn reply(&mut self, ok: bool, message: String, now: OffsetDateTime) -> Response {
-        Response { ok, message, status: Some(self.status(now)) }
+        Response {
+            ok,
+            message,
+            status: Some(self.status(now)),
+        }
     }
 
     /// Current status report.
     pub fn status(&self, now: OffsetDateTime) -> StatusReport {
-        let snapshot = self.last_snapshot.clone().unwrap_or_else(|| SystemSnapshot::new(now));
+        let snapshot = self
+            .last_snapshot
+            .clone()
+            .unwrap_or_else(|| SystemSnapshot::new(now));
         StatusReport {
             enabled: self.config.enabled,
             paused: self.config.is_paused(now),
             paused_until: self.config.paused_until.filter(|u| *u > now),
             holding_system_sleep: self.held.system,
             holding_display_sleep: self.held.display,
-            active_rules: self.decision.active_rules.iter().map(|r| r.name.clone()).collect(),
+            active_rules: self
+                .decision
+                .active_rules
+                .iter()
+                .map(|r| r.name.clone())
+                .collect(),
             lid_closed: snapshot.lid_closed,
             on_ac_power: snapshot.on_ac_power,
             summary: self.summary(),
@@ -266,8 +293,13 @@ impl<K: KeepAwake, S: Sensors> Controller<K, S> {
 
     /// One-line status in the UI language, with local times.
     pub fn summary(&self) -> String {
-        let offset = self.last_snapshot.as_ref().map(|s| s.now.offset()).unwrap_or(time::UtcOffset::UTC);
-        self.decision.summary(self.lang.strings(), |t| format_hm(t.to_offset(offset)))
+        let offset = self
+            .last_snapshot
+            .as_ref()
+            .map(|s| s.now.offset())
+            .unwrap_or(time::UtcOffset::UTC);
+        self.decision
+            .summary(self.lang.strings(), |t| format_hm(t.to_offset(offset)))
     }
 
     fn update(&mut self, change: impl FnOnce(&mut AppConfig)) {
@@ -308,7 +340,11 @@ impl<K: KeepAwake, S: Sensors> Controller<K, S> {
 
     fn write_status(&mut self, now: OffsetDateTime) {
         let report = self.status(now);
-        if self.last_status.as_ref().is_some_and(|last| report.same_as(last)) {
+        if self
+            .last_status
+            .as_ref()
+            .is_some_and(|last| report.same_as(last))
+        {
             return;
         }
         if let Ok(json) = serde_json::to_string_pretty(&report) {
@@ -322,7 +358,8 @@ impl<K: KeepAwake, S: Sensors> Controller<K, S> {
 
 /// `HH:MM`.
 pub fn format_hm(t: OffsetDateTime) -> String {
-    t.format(format_description!("[hour]:[minute]")).unwrap_or_default()
+    t.format(format_description!("[hour]:[minute]"))
+        .unwrap_or_default()
 }
 
 fn log_error(message: &str) {

@@ -105,7 +105,9 @@ impl Rule {
         };
         match self.kind {
             RuleKind::Process => eq(&self.process_name, &other.process_name),
-            RuleKind::App => eq(&self.bundle_id, &other.bundle_id) || eq(&self.app_path, &other.app_path),
+            RuleKind::App => {
+                eq(&self.bundle_id, &other.bundle_id) || eq(&self.app_path, &other.app_path)
+            }
         }
     }
 }

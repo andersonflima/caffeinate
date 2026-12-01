@@ -100,7 +100,8 @@ pub static PT: Strings = Strings {
     window_title: "Regras do Caffeinate",
     general: "Geral",
     never_lid_closed: "Nunca impedir com a tampa fechada",
-    never_lid_closed_help: "Solta tudo enquanto a tampa do notebook estiver fechada (ex.: na mochila).",
+    never_lid_closed_help:
+        "Solta tudo enquanto a tampa do notebook estiver fechada (ex.: na mochila).",
     situation: "Situação",
     add_running_app: "App em execução",
     choose_app: "Escolher app…",
@@ -115,7 +116,8 @@ pub static PT: Strings = Strings {
     opt_ac_only: "Só na tomada",
     opt_terminal: "Só com terminal",
     opt_terminal_help: "Ignora processos em segundo plano (daemons) com o mesmo nome.",
-    rules_help: "Enquanto uma regra ativa casar, o computador não entra em repouso por inatividade.",
+    rules_help:
+        "Enquanto uma regra ativa casar, o computador não entra em repouso por inatividade.",
     empty_rules: "Nenhuma regra ainda. Adicione um app ou um processo.",
     config_file: "Arquivo de regras",
     reveal_config: "Mostrar arquivo",

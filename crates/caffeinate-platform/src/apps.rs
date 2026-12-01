@@ -41,19 +41,32 @@ pub fn resolve_executable(name: &str) -> Option<ResolvedApp> {
     #[cfg(not(target_os = "macos"))]
     {
         let exe_name = |path: &str| -> String {
-            let base = path.rsplit(['/', '\\']).next().unwrap_or(path).to_lowercase();
+            let base = path
+                .rsplit(['/', '\\'])
+                .next()
+                .unwrap_or(path)
+                .to_lowercase();
             base.strip_suffix(".exe").map(str::to_owned).unwrap_or(base)
         };
         running_apps()
             .into_iter()
             .chain(installed_apps())
             .find(|app| exe_name(&app.path) == wanted)
-            .map(|app| ResolvedApp { name: app.name, bundle_id: app.bundle_id, path: Some(app.path) })
+            .map(|app| ResolvedApp {
+                name: app.name,
+                bundle_id: app.bundle_id,
+                path: Some(app.path),
+            })
     }
 }
 
 fn dedupe_and_sort(apps: &mut Vec<AppCandidate>) {
-    apps.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then(a.path.cmp(&b.path)));
+    apps.sort_by(|a, b| {
+        a.name
+            .to_lowercase()
+            .cmp(&b.name.to_lowercase())
+            .then(a.path.cmp(&b.path))
+    });
     apps.dedup_by(|a, b| a.path.eq_ignore_ascii_case(&b.path));
 }
 
@@ -65,13 +78,20 @@ fn platform_running_apps() -> Vec<AppCandidate> {
 #[cfg(not(target_os = "macos"))]
 fn platform_running_apps() -> Vec<AppCandidate> {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
-    let Ok(mut system) = System::new() else { return Vec::new() };
+    let Ok(mut system) = System::new() else {
+        return Vec::new();
+    };
     system.refresh_processes_specifics(
         ProcessesToUpdate::All,
         true,
-        ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet).with_user(UpdateKind::OnlyIfNotSet),
+        ProcessRefreshKind::nothing()
+            .with_exe(UpdateKind::OnlyIfNotSet)
+            .with_user(UpdateKind::OnlyIfNotSet),
     );
-    let me = sysinfo::get_current_pid().ok().and_then(|pid| system.process(pid)).and_then(|p| p.user_id().cloned());
+    let me = sysinfo::get_current_pid()
+        .ok()
+        .and_then(|pid| system.process(pid))
+        .and_then(|p| p.user_id().cloned());
     system
         .processes()
         .values()
@@ -82,7 +102,12 @@ fn platform_running_apps() -> Vec<AppCandidate> {
                 return None;
             }
             let name = caffeinate_core::rule::file_stem(&exe);
-            Some(AppCandidate { name, bundle_id: None, path: exe, running: true })
+            Some(AppCandidate {
+                name,
+                bundle_id: None,
+                path: exe,
+                running: true,
+            })
         })
         .collect()
 }
@@ -90,7 +115,14 @@ fn platform_running_apps() -> Vec<AppCandidate> {
 #[cfg(not(target_os = "macos"))]
 fn is_system_path(exe: &str) -> bool {
     let lower = exe.to_lowercase().replace('\\', "/");
-    ["c:/windows/", "/usr/lib/", "/usr/libexec/", "/lib/", "/sbin/", "/usr/sbin/"]
-        .iter()
-        .any(|prefix| lower.starts_with(prefix))
+    [
+        "c:/windows/",
+        "/usr/lib/",
+        "/usr/libexec/",
+        "/lib/",
+        "/sbin/",
+        "/usr/sbin/",
+    ]
+    .iter()
+    .any(|prefix| lower.starts_with(prefix))
 }

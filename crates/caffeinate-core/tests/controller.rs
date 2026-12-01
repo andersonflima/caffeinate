@@ -1,6 +1,6 @@
 use caffeinate_core::{
-    Command, ConfigStore, Controller, Hold, ImportOptions, KeepAwake, Lang, ObservedProcess, Rule, Sensors,
-    SystemSnapshot,
+    Command, ConfigStore, Controller, Hold, ImportOptions, KeepAwake, Lang, ObservedProcess, Rule,
+    Sensors, SystemSnapshot,
 };
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -62,12 +62,21 @@ struct Rig {
 fn rig(rules: Vec<Rule>) -> Rig {
     let dir = tempfile::tempdir().expect("tempdir");
     let store = ConfigStore::new(dir.path());
-    let config = caffeinate_core::AppConfig { rules, ..Default::default() };
+    let config = caffeinate_core::AppConfig {
+        rules,
+        ..Default::default()
+    };
     store.save(&config).expect("save");
     let keep = FakeKeepAwake::default();
     let world = FakeSensors::default();
     let ctl = Controller::new(store.clone(), keep.clone(), world.clone(), Lang::Pt);
-    Rig { _dir: dir, store, keep, world, ctl }
+    Rig {
+        _dir: dir,
+        store,
+        keep,
+        world,
+        ctl,
+    }
 }
 
 fn calculator() -> Rule {
@@ -80,9 +89,20 @@ fn opening_the_app_holds_and_quitting_releases() {
     r.ctl.tick(NOW);
     assert!(!r.keep.current().system, "nothing open yet");
 
-    r.world.0.borrow_mut().bundles.push("com.apple.calculator".into());
+    r.world
+        .0
+        .borrow_mut()
+        .bundles
+        .push("com.apple.calculator".into());
     r.ctl.tick(NOW);
-    assert_eq!(r.keep.current(), Hold { system: true, display: false, reason: "Calculadora".into() });
+    assert_eq!(
+        r.keep.current(),
+        Hold {
+            system: true,
+            display: false,
+            reason: "Calculadora".into()
+        }
+    );
 
     r.world.0.borrow_mut().bundles.clear();
     r.ctl.tick(NOW);
@@ -92,7 +112,11 @@ fn opening_the_app_holds_and_quitting_releases() {
 #[test]
 fn backend_is_called_only_when_the_hold_changes() {
     let mut r = rig(vec![calculator()]);
-    r.world.0.borrow_mut().bundles.push("com.apple.calculator".into());
+    r.world
+        .0
+        .borrow_mut()
+        .bundles
+        .push("com.apple.calculator".into());
     for _ in 0..5 {
         r.ctl.tick(NOW);
     }
@@ -102,7 +126,11 @@ fn backend_is_called_only_when_the_hold_changes() {
 #[test]
 fn pause_releases_and_expiry_resumes() {
     let mut r = rig(vec![calculator()]);
-    r.world.0.borrow_mut().bundles.push("com.apple.calculator".into());
+    r.world
+        .0
+        .borrow_mut()
+        .bundles
+        .push("com.apple.calculator".into());
     r.ctl.tick(NOW);
     let reply = r.ctl.handle(Command::Pause { minutes: 30 }, NOW);
     assert!(reply.ok);
@@ -111,13 +139,21 @@ fn pause_releases_and_expiry_resumes() {
 
     r.ctl.tick(NOW + Duration::minutes(31));
     assert!(r.keep.current().system, "pause expired");
-    assert_eq!(r.store.load().expect("load").paused_until, None, "expired pause is cleared on disk");
+    assert_eq!(
+        r.store.load().expect("load").paused_until,
+        None,
+        "expired pause is cleared on disk"
+    );
 }
 
 #[test]
 fn resume_cancels_a_pause() {
     let mut r = rig(vec![calculator()]);
-    r.world.0.borrow_mut().bundles.push("com.apple.calculator".into());
+    r.world
+        .0
+        .borrow_mut()
+        .bundles
+        .push("com.apple.calculator".into());
     r.ctl.handle(Command::Pause { minutes: 120 }, NOW);
     assert!(!r.keep.current().system);
     r.ctl.handle(Command::Resume, NOW);
@@ -127,7 +163,11 @@ fn resume_cancels_a_pause() {
 #[test]
 fn closing_the_lid_releases_and_opening_restores() {
     let mut r = rig(vec![calculator()]);
-    r.world.0.borrow_mut().bundles.push("com.apple.calculator".into());
+    r.world
+        .0
+        .borrow_mut()
+        .bundles
+        .push("com.apple.calculator".into());
     r.ctl.tick(NOW);
     r.world.0.borrow_mut().lid_closed = true;
     r.ctl.tick(NOW);
@@ -140,8 +180,13 @@ fn closing_the_lid_releases_and_opening_restores() {
 #[test]
 fn lid_override_wins_over_sensor() {
     let mut r = rig(vec![calculator()]);
-    r.world.0.borrow_mut().bundles.push("com.apple.calculator".into());
-    r.ctl.handle(Command::SimulateLid { closed: Some(true) }, NOW);
+    r.world
+        .0
+        .borrow_mut()
+        .bundles
+        .push("com.apple.calculator".into());
+    r.ctl
+        .handle(Command::SimulateLid { closed: Some(true) }, NOW);
     assert!(!r.keep.current().system);
     r.ctl.handle(Command::SimulateLid { closed: None }, NOW);
     assert!(r.keep.current().system);
@@ -153,9 +198,16 @@ fn ac_only_rule_releases_on_battery() {
     rule.only_on_ac = true;
     rule.prevent_display_sleep = true;
     let mut r = rig(vec![rule]);
-    r.world.0.borrow_mut().processes.push(ObservedProcess::new("claude", true));
+    r.world
+        .0
+        .borrow_mut()
+        .processes
+        .push(ObservedProcess::new("claude", true));
     r.ctl.tick(NOW);
-    assert_eq!((r.keep.current().system, r.keep.current().display), (true, true));
+    assert_eq!(
+        (r.keep.current().system, r.keep.current().display),
+        (true, true)
+    );
     r.world.0.borrow_mut().on_battery = true;
     r.ctl.tick(NOW);
     assert!(!r.keep.current().system);
@@ -164,7 +216,11 @@ fn ac_only_rule_releases_on_battery() {
 #[test]
 fn disable_and_shutdown_release() {
     let mut r = rig(vec![calculator()]);
-    r.world.0.borrow_mut().bundles.push("com.apple.calculator".into());
+    r.world
+        .0
+        .borrow_mut()
+        .bundles
+        .push("com.apple.calculator".into());
     r.ctl.handle(Command::Disable, NOW);
     assert!(!r.keep.current().system);
     r.ctl.handle(Command::Enable, NOW);
@@ -176,12 +232,20 @@ fn disable_and_shutdown_release() {
 #[test]
 fn hand_edits_to_rules_json_are_picked_up() {
     let mut r = rig(vec![]);
-    r.world.0.borrow_mut().processes.push(ObservedProcess::new("claude", true));
+    r.world
+        .0
+        .borrow_mut()
+        .processes
+        .push(ObservedProcess::new("claude", true));
     r.ctl.tick(NOW);
     assert!(!r.keep.current().system);
     // Ensure a different mtime even on coarse filesystems.
     std::thread::sleep(std::time::Duration::from_millis(1100));
-    std::fs::write(r.store.rules_path(), r#"{"rules":[{"kind":"process","processName":"claude"}]}"#).expect("write");
+    std::fs::write(
+        r.store.rules_path(),
+        r#"{"rules":[{"kind":"process","processName":"claude"}]}"#,
+    )
+    .expect("write");
     r.ctl.tick(NOW);
     assert!(r.keep.current().system);
     assert_eq!(r.ctl.config().rules[0].name, "claude");
@@ -192,7 +256,8 @@ fn status_json_is_written() {
     let mut r = rig(vec![calculator()]);
     r.ctl.handle(Command::Pause { minutes: 5 }, NOW);
     let status: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(r.store.status_path()).expect("status")).expect("json");
+        serde_json::from_str(&std::fs::read_to_string(r.store.status_path()).expect("status"))
+            .expect("json");
     assert_eq!(status["paused"], true);
     assert_eq!(status["summary"], "Pausado até 10:05");
 }
@@ -202,7 +267,10 @@ fn import_resolves_apps_and_skips_duplicates() {
     let mut r = rig(vec![Rule::process("kitty")]);
     let reply = r.ctl.import_with(
         "ghostty\nkitty\n# comment\n",
-        ImportOptions { prevent_display_sleep: true, ..Default::default() },
+        ImportOptions {
+            prevent_display_sleep: true,
+            ..Default::default()
+        },
         |name| {
             (name == "ghostty").then(|| caffeinate_core::ResolvedApp {
                 name: "Ghostty".into(),

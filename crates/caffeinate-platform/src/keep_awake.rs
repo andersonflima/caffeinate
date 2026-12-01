@@ -17,7 +17,10 @@ impl Default for OsKeepAwake {
 
 impl OsKeepAwake {
     pub fn new() -> Self {
-        Self { current: None, applied: Hold::default() }
+        Self {
+            current: None,
+            applied: Hold::default(),
+        }
     }
 
     /// What is held right now.
@@ -51,7 +54,13 @@ impl KeepAwake for OsKeepAwake {
             // least the system hold rather than nothing.
             Err(e) if hold.display => {
                 let fallback = Self::create(hold, false).map_err(|e2| format!("{e}; {e2}"))?;
-                (fallback, Hold { display: false, ..hold.clone() })
+                (
+                    fallback,
+                    Hold {
+                        display: false,
+                        ..hold.clone()
+                    },
+                )
             }
             Err(e) => return Err(e),
         };
