@@ -8,3 +8,5 @@ O app notarizado é gerado **no Mac do dono** (a identidade *Developer ID* e o p
 4. Conferência: `npm view @andersonflima/caffeinate version dist.integrity --registry=https://npm.pkg.github.com` (com token `read:packages`), `caffeinate-install --dir <pasta temporária>` e `spctl -a -vv` no app instalado.
 
 Se faltar credencial de notarização, **pare e reporte**: este fluxo nunca cria uma. Reverter = nova versão (um pacote publicado não é reescrito).
+
+**Por que o `.app` é notarizado e grampeado antes do DMG**: o `stapler` grampeia só o que recebe. Se só o DMG fosse grampeado, o app copiado para `/Applications` ficaria sem ticket e o Gatekeeper dependeria da rede. O `release-macos.sh` notariza e grampeia o `.app`, monta o DMG do app já grampeado, notariza e grampeia o DMG, e confere (montado só leitura) `stapler validate`, `codesign --verify` e `spctl -t exec` no app **dentro** do DMG.
