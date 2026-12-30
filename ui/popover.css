@@ -1,0 +1,20 @@
+body.popover { overflow: hidden; user-select: none; -webkit-user-select: none; cursor: default; }
+#pop { padding: 12px 12px 10px; display: flex; flex-direction: column; gap: 10px; }
+.pop-head { display: flex; flex-direction: column; gap: 6px; }
+.pop-status { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 12px; }
+.pop-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 2px; }
+.pop-pause { display: flex; flex-wrap: wrap; gap: 6px; }
+.pop-pause button { flex: 1 1 auto; font-size: 12px; padding: 5px 8px; }
+#pop h2 { margin: 2px 2px 4px; }
+.pop-rules { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 8px; max-height: 340px; overflow: auto; }
+.pop-rule { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-top: 1px solid var(--line); cursor: pointer; }
+.pop-rule:first-child { border-top: 0; }
+.pop-rule:hover { background: var(--bg); }
+.pop-rule input { flex: none; margin: 0; }
+.pop-rule .text { flex: 1; min-width: 0; }
+.pop-rule .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pop-rule .sentence { color: var(--muted); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pop-rule.off .name { opacity: .55; }
+.pop-foot { border-top: 1px solid var(--line); padding-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+.pop-actions { display: flex; gap: 6px; justify-content: space-between; }
+.pop-actions button { flex: 1; }
