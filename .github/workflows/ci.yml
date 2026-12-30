@@ -51,3 +51,16 @@ jobs:
 
       - name: Build app and CLI
         run: cargo build --locked --workspace
+
+  npm-installer:
+    name: npm installer (caffeinate-install)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Installer and package staging tests
+        run: node --test npm/caffeinate-install.test.cjs npm/stage-package.test.cjs
+      - name: Shell syntax
+        run: bash -n scripts/release-macos.sh npm/stage-package.sh
