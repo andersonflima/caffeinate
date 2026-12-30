@@ -2,15 +2,57 @@
 // caffeinate-install: instala, atualiza ou remove o app Caffeinate (notarizado, Apple Silicon) que vem dentro do pacote npm privado @andersonflima/caffeinate.
 //   caffeinate-install                  instala ou atualiza Caffeinate.app em /Applications (ou ~/Applications se /Applications nao for gravavel)
 //   caffeinate-install --dir <pasta>    usa SO essa pasta (testes e instalacoes portateis); tambem CAFFEINATE_APPLICATIONS_DIR
-//   caffeinate-install --uninstall      remove Caffeinate.app (so o app; as regras e os dados do usuario ficam)
+//   caffeinate-install --quit           se o Caffeinate estiver aberto, pede para ele fechar antes da troca (sem esta opcao, recusa com uma mensagem clara)
+//   caffeinate-install --uninstall      remove Caffeinate.app e o item de abrir ao iniciar a sessao (LaunchAgent); as regras e os dados do usuario ficam
 // Antes de montar o DMG confere o SHA-256 do manifest.json (o do release). Nada e feito se nao conferir.
 const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const { homedir } = require('node:os');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 
 const APP = 'Caffeinate.app';
+const TEAM_ID = 'W395FZKTJ7'; // Developer ID Team do dono: o app instalado tem de ser assinado por ele
+const PROCESS = 'caffeinate-tray'; // mainBinaryName do app (src-tauri/tauri.conf.json)
+
+function capture(command, args) {
+  const result = spawnSync(command, args, { encoding: 'utf8' });
+  return { status: result.status, stdout: result.stdout || '', stderr: result.stderr || '' };
+}
+
+// o app novo, ja copiado para a pasta de preparo e ANTES de trocar o antigo: assinatura valida, assinado pelo Team esperado e aceito pelo Gatekeeper (notarizado)
+function verifyStagedApp(stagedApp, { run, capture: cap }) {
+  run('/usr/bin/codesign', ['--verify', '--deep', '--strict', stagedApp], { stdio: 'inherit' });
+  const shown = cap('/usr/bin/codesign', ['-dv', '--verbose=2', stagedApp]);
+  const team = /^TeamIdentifier=(\S+)$/m.exec(`${shown.stdout}\n${shown.stderr}`);
+  if (shown.status !== 0 || !team || team[1] !== TEAM_ID) {
+    throw new Error(`The app is not signed by the expected Team (${TEAM_ID}). Installation aborted.`);
+  }
+  run('/usr/sbin/spctl', ['--assess', '--type', 'execute', '--verbose=2', stagedApp], { stdio: 'inherit' });
+}
+
+function isRunning(cap = capture) {
+  return cap('/usr/bin/pgrep', ['-x', PROCESS]).status === 0;
+}
+
+// fecha o app em execucao: recusa (padrao) ou, com --quit, pede para ele sair e espera ate ~10 s
+async function ensureNotRunning({ quit, running = isRunning, quitApp = defaultQuit, wait = ms => new Promise(r => setTimeout(r, ms)) }) {
+  if (!running()) return;
+  if (!quit) {
+    throw new Error('Caffeinate is running. Quit it from its menu-bar icon and run this again, or run caffeinate-install --quit.');
+  }
+  quitApp();
+  for (let i = 0; i < 20; i += 1) {
+    await wait(500);
+    if (!running()) return;
+  }
+  throw new Error('Caffeinate did not quit in time. Quit it manually and run this again.');
+}
+
+function defaultQuit() {
+  capture('/usr/bin/osascript', ['-e', 'tell application id "com.andersonflima.caffeinate" to quit']);
+}
+
 
 function readManifest(packageDir) {
   const { file, sha256 } = JSON.parse(fs.readFileSync(path.join(packageDir, 'manifest.json'), 'utf8'));
@@ -20,12 +62,14 @@ function readManifest(packageDir) {
   return { file, sha256 };
 }
 
-async function install({ packageDir, applicationsDir, userApplicationsDir, run = execFileSync }) {
+async function install({ packageDir, applicationsDir, userApplicationsDir, run = execFileSync, capture: cap = capture, verify = true, quit = false, running = () => isRunning(cap), quitApp, wait }) {
   const { file, sha256 } = readManifest(packageDir);
   const dmg = path.join(packageDir, file);
   const hash = createHash('sha256');
   for await (const chunk of fs.createReadStream(dmg)) hash.update(chunk);
   if (hash.digest('hex') !== sha256) throw new Error('DMG SHA-256 mismatch. Installation aborted.');
+
+  await ensureNotRunning({ quit, running, ...(quitApp ? { quitApp } : {}), ...(wait ? { wait } : {}) });
 
   let stage;
   try {
@@ -50,6 +94,7 @@ async function install({ packageDir, applicationsDir, userApplicationsDir, run =
     run('/usr/bin/ditto', [path.join(mount, APP), stagedApp], { stdio: 'inherit' });
     run('/usr/bin/hdiutil', ['detach', mount], { stdio: 'inherit' });
     mounted = false;
+    if (verify) verifyStagedApp(stagedApp, { run, capture: cap });
 
     try {
       fs.renameSync(destination, previousApp);
@@ -74,8 +119,9 @@ async function install({ packageDir, applicationsDir, userApplicationsDir, run =
   }
 }
 
-// remove Caffeinate.app de cada pasta dada; devolve as que removeu. Nao toca em regras nem dados do usuario.
-function uninstall({ directories }) {
+// remove Caffeinate.app de cada pasta dada e o LaunchAgent de "abrir ao iniciar a sessao" que aponta para ele; devolve o que removeu. Nao toca em regras nem dados do usuario.
+// O LaunchAgent (~/Library/LaunchAgents/*.plist) e achado pelo caminho do app dentro do plist; `launchctl bootout` e tentado (sem erro se nao estiver carregado).
+function uninstall({ directories, launchAgentsDir = path.join(homedir(), 'Library', 'LaunchAgents'), run = execFileSync, uid = process.getuid ? process.getuid() : 0 }) {
   const removed = [];
   for (const dir of directories) {
     const app = path.join(dir, APP);
@@ -83,14 +129,37 @@ function uninstall({ directories }) {
     fs.rmSync(app, { recursive: true, force: true });
     removed.push(app);
   }
+  const needles = directories.map(dir => `${path.join(dir, APP)}/Contents/MacOS/`);
+  let entries = [];
+  try {
+    entries = fs.readdirSync(launchAgentsDir).filter(name => name.endsWith('.plist'));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  for (const name of entries) {
+    const plist = path.join(launchAgentsDir, name);
+    const text = fs.readFileSync(plist, 'utf8');
+    if (!needles.some(needle => text.includes(needle))) continue;
+    const label = /<key>Label<\/key>\s*<string>([^<]+)<\/string>/.exec(text);
+    if (label) {
+      try {
+        run('/bin/launchctl', ['bootout', `gui/${uid}/${label[1]}`], { stdio: 'ignore' });
+      } catch {
+        // nao estava carregado: nada a descarregar
+      }
+    }
+    fs.rmSync(plist, { force: true });
+    removed.push(plist);
+  }
   return removed;
 }
 
 function parseArgs(argv) {
-  const options = { uninstall: false, dir: process.env.CAFFEINATE_APPLICATIONS_DIR || '', help: false };
+  const options = { uninstall: false, quit: false, dir: process.env.CAFFEINATE_APPLICATIONS_DIR || '', help: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--uninstall') options.uninstall = true;
+    else if (arg === '--quit') options.quit = true;
     else if (arg === '--help' || arg === '-h') options.help = true;
     else if (arg === '--dir') {
       options.dir = argv[i + 1] || '';
@@ -104,7 +173,8 @@ function parseArgs(argv) {
 const HELP = `caffeinate-install [--dir <folder>] [--uninstall]
   (no option)   install or update ${APP} in /Applications (or ~/Applications when /Applications is not writable)
   --dir         use only this folder (also CAFFEINATE_APPLICATIONS_DIR)
-  --uninstall   remove ${APP}; your rules and data are kept
+  --quit        if Caffeinate is running, ask it to quit first (otherwise the install refuses)
+  --uninstall   remove ${APP} and its start-at-login item; your rules and data are kept
 `;
 
 if (require.main === module) {
@@ -117,6 +187,7 @@ if (require.main === module) {
     const userApplicationsDir = path.join(homedir(), 'Applications');
     if (options.uninstall) {
       const directories = options.dir ? [options.dir] : ['/Applications', userApplicationsDir];
+      await ensureNotRunning({ quit: options.quit });
       const removed = uninstall({ directories });
       console.log(removed.length ? removed.map(item => `Removed ${item}`).join('\n') : `${APP} is not installed.`);
       return;
@@ -125,8 +196,8 @@ if (require.main === module) {
       throw new Error('caffeinate-install requires macOS and an arm64 Node.js runtime.');
     }
     const destination = await install(options.dir
-      ? { packageDir: __dirname, applicationsDir: options.dir }
-      : { packageDir: __dirname, applicationsDir: '/Applications', userApplicationsDir });
+      ? { packageDir: __dirname, applicationsDir: options.dir, quit: options.quit }
+      : { packageDir: __dirname, applicationsDir: '/Applications', userApplicationsDir, quit: options.quit });
     console.log(`Installed ${destination}`);
   })().catch(error => {
     console.error(error.message);
@@ -134,4 +205,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { install, uninstall, parseArgs, readManifest };
+module.exports = { install, uninstall, parseArgs, readManifest, verifyStagedApp, ensureNotRunning, TEAM_ID };

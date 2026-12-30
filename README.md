@@ -273,10 +273,11 @@ npm config set @andersonflima:registry https://npm.pkg.github.com
 npm config set //npm.pkg.github.com/:_authToken "$GITHUB_PACKAGES_TOKEN"
 npm i -g @andersonflima/caffeinate
 caffeinate-install             # instala ou atualiza Caffeinate.app (/Applications ou ~/Applications) / install or update
-caffeinate-install --uninstall # remove o app; as regras e os dados ficam / removes the app; rules and data stay
+caffeinate-install --quit      # se o app estiver aberto, pede para fechar antes da troca (sem --quit, recusa) / asks a running app to quit first (without --quit it refuses)
+caffeinate-install --uninstall # remove o app e o item de abrir ao iniciar; as regras e os dados ficam / removes the app and its start-at-login item; rules and data stay
 ```
 
-O comando confere o SHA-256 do DMG contra o `manifest.json` antes de montar; se não conferir, nada é instalado. `--dir <pasta>` instala só naquela pasta. / The command checks the DMG's SHA-256 against `manifest.json` before mounting; if it does not match, nothing is installed. `--dir <folder>` installs only there.
+O comando confere o SHA-256 do DMG contra o `manifest.json` antes de montar e, antes de trocar o app antigo, confere a assinatura (`codesign`), o Team ID do dono e a aceitação do Gatekeeper (`spctl`); se algo não conferir, nada é instalado e o app antigo fica. `--dir <pasta>` instala só naquela pasta. / The command checks the DMG's SHA-256 against `manifest.json` before mounting and, before replacing the old app, checks the signature (`codesign`), the owner's Team ID and Gatekeeper acceptance (`spctl`); if anything fails, nothing is installed and the old app stays. `--dir <folder>` installs only there.
 
 **Publicar uma versão (mantenedor) / Publishing a version (maintainer)** — [docs/RELEASE.md](docs/RELEASE.md).
 
