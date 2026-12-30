@@ -13,7 +13,8 @@ set -euo pipefail
 tag=${1:?uso: release-macos.sh vX.Y.Z [--upload]}
 upload=0; [[ "${2:-}" == "--upload" ]] && upload=1
 [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Expected a vX.Y.Z tag.' >&2; exit 1; }
-[[ "$(uname -s)" == Darwin && "$(uname -m)" == arm64 ]] || { echo 'Run on an Apple Silicon Mac.' >&2; exit 1; }
+check_only=${RELEASE_CHECK_ONLY:-0}   # so os testes: roda as guardas de tag e sai (sem Mac, sem keychain, sem build)
+[[ $check_only == 1 || ( "$(uname -s)" == Darwin && "$(uname -m)" == arm64 ) ]] || { echo 'Run on an Apple Silicon Mac.' >&2; exit 1; }
 identity=${APPLE_SIGNING_IDENTITY:-"Developer ID Application: Anderson Espindola (W395FZKTJ7)"}
 profile=${NOTARY_PROFILE:-animus-notary}
 version=${tag#v}
@@ -21,6 +22,10 @@ repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
 out=${OUT_DIR:-"$repo/dist"}; mkdir -p "$out"
 
 git -C "$repo" rev-parse -q --verify "refs/tags/$tag" >/dev/null || { echo "Tag $tag not found locally (git fetch --tags)." >&2; exit 1; }
+# so se publica o que esta em main: a tag tem de ser ancestral de origin/main (um commit fora de main nunca vira release)
+git -C "$repo" fetch -q origin main --tags || { echo 'Could not fetch origin/main.' >&2; exit 1; }
+git -C "$repo" merge-base --is-ancestor "refs/tags/$tag" refs/remotes/origin/main || { echo "Tag $tag is not an ancestor of origin/main: refusing to release it." >&2; exit 1; }
+[[ $check_only == 1 ]] && { echo "tag $tag ok (ancestor of origin/main)"; exit 0; }
 security find-identity -v -p codesigning | grep -qF "$identity" || { echo "Signing identity not in the keychain: $identity" >&2; exit 1; }
 xcrun notarytool history --keychain-profile "$profile" >/dev/null 2>&1 || { echo "Notary keychain profile '$profile' not usable: stop (no new credential is created here)." >&2; exit 1; }
 

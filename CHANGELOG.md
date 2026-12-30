@@ -5,7 +5,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 ## [1.0.1] - 2026-12-01
 
 ### Adicionado / Added
-- Distribuição privada pelo npm (GitHub Packages): `@andersonflima/caffeinate` leva o app **notarizado** (Apple Silicon) e o comando `caffeinate-install` (instala/atualiza `Caffeinate.app` conferindo o SHA-256; `--uninstall`; `--dir`). Veja README → Instalação privada. / Private npm distribution: `@andersonflima/caffeinate` ships the notarized app (Apple Silicon) and a `caffeinate-install` command (install/update with SHA-256 check; `--uninstall`; `--dir`).
+- Distribuição privada pelo npm (GitHub Packages): `@andersonflima/caffeinate` leva o app **notarizado** (Apple Silicon) e o comando `caffeinate-install` (instala/atualiza `Caffeinate.app` conferindo o SHA-256, a assinatura, o Team ID e o Gatekeeper antes da troca; recusa ou, com `--quit`, fecha o app em execução; `--uninstall` também remove o item de abrir ao iniciar; `--dir`). Veja README → Instalação privada. / Private npm distribution: `@andersonflima/caffeinate` ships the notarized app (Apple Silicon) and a `caffeinate-install` command (install/update with SHA-256 check; `--uninstall`; `--dir`).
 
 ### Alterado / Changed
 - Novo fluxo **Programa do terminal** (substitui o botão "Processo…"): lista o que está rodando agora nos terminais com nomes amigáveis (Claude Code, Codex, Gemini CLI, Cargo, npm…), em qual terminal e quantos processos; sugestões com um clique (Agentes de IA, Builds e compilações, Downloads e servidores); "Digitar o nome do programa" recolhido, com validação e retorno ao vivo.
