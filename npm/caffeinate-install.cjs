@@ -31,26 +31,37 @@ function verifyStagedApp(stagedApp, { run, capture: cap }) {
   run('/usr/sbin/spctl', ['--assess', '--type', 'execute', '--verbose=2', stagedApp], { stdio: 'inherit' });
 }
 
-function isRunning(cap = capture) {
-  return cap('/usr/bin/pgrep', ['-x', PROCESS]).status === 0;
+// o Caffeinate esta aberto A PARTIR de uma destas pastas de app? (pgrep pelo nome do processo + o caminho do executavel de cada um: outra copia aberta em outro lugar nao conta)
+function isRunningAt(appPaths, cap = capture) {
+  const found = cap('/usr/bin/pgrep', ['-x', PROCESS]);
+  if (found.status !== 0) return false;
+  const roots = appPaths.map(appPath => `${appPath}/Contents/MacOS/`);
+  for (const pid of found.stdout.split(/\s+/).filter(item => /^\d+$/.test(item))) {
+    const command = cap('/bin/ps', ['-p', pid, '-o', 'command=']).stdout.trim();
+    if (roots.some(root => command.startsWith(root))) return true;
+  }
+  return false;
 }
 
 // fecha o app em execucao: recusa (padrao) ou, com --quit, pede para ele sair e espera ate ~10 s
-async function ensureNotRunning({ quit, running = isRunning, quitApp = defaultQuit, wait = ms => new Promise(r => setTimeout(r, ms)) }) {
-  if (!running()) return;
+async function ensureNotRunning({ quit, appPaths, running = isRunningAt, quitApp = defaultQuit, wait = ms => new Promise(r => setTimeout(r, ms)) }) {
+  if (!running(appPaths)) return;
   if (!quit) {
     throw new Error('Caffeinate is running. Quit it from its menu-bar icon and run this again, or run caffeinate-install --quit.');
   }
-  quitApp();
+  quitApp(appPaths);
   for (let i = 0; i < 20; i += 1) {
     await wait(500);
-    if (!running()) return;
+    if (!running(appPaths)) return;
   }
   throw new Error('Caffeinate did not quit in time. Quit it manually and run this again.');
 }
 
-function defaultQuit() {
-  capture('/usr/bin/osascript', ['-e', 'tell application id "com.andersonflima.caffeinate" to quit']);
+// pede para SAIR so a copia que esta nas pastas dadas (pelo caminho do app, nao pelo bundle id, que fecharia qualquer copia aberta)
+function defaultQuit(appPaths) {
+  for (const appPath of appPaths) {
+    capture('/usr/bin/osascript', ['-e', `tell application "${appPath.replace(/["\\]/g, '')}" to quit`]);
+  }
 }
 
 
@@ -62,14 +73,12 @@ function readManifest(packageDir) {
   return { file, sha256 };
 }
 
-async function install({ packageDir, applicationsDir, userApplicationsDir, run = execFileSync, capture: cap = capture, verify = true, quit = false, running = () => isRunning(cap), quitApp, wait }) {
+async function install({ packageDir, applicationsDir, userApplicationsDir, run = execFileSync, capture: cap = capture, verify = true, quit = false, running = appPaths => isRunningAt(appPaths, cap), quitApp, wait }) {
   const { file, sha256 } = readManifest(packageDir);
   const dmg = path.join(packageDir, file);
   const hash = createHash('sha256');
   for await (const chunk of fs.createReadStream(dmg)) hash.update(chunk);
   if (hash.digest('hex') !== sha256) throw new Error('DMG SHA-256 mismatch. Installation aborted.');
-
-  await ensureNotRunning({ quit, running, ...(quitApp ? { quitApp } : {}), ...(wait ? { wait } : {}) });
 
   let stage;
   try {
@@ -88,6 +97,7 @@ async function install({ packageDir, applicationsDir, userApplicationsDir, run =
   let mounted = false;
   let keepBackup = false;
   try {
+    await ensureNotRunning({ quit, appPaths: [destination], running, ...(quitApp ? { quitApp } : {}), ...(wait ? { wait } : {}) });
     fs.mkdirSync(mount);
     run('/usr/bin/hdiutil', ['attach', dmg, '-readonly', '-nobrowse', '-mountpoint', mount], { stdio: 'inherit' });
     mounted = true;
@@ -187,7 +197,7 @@ if (require.main === module) {
     const userApplicationsDir = path.join(homedir(), 'Applications');
     if (options.uninstall) {
       const directories = options.dir ? [options.dir] : ['/Applications', userApplicationsDir];
-      await ensureNotRunning({ quit: options.quit });
+      await ensureNotRunning({ quit: options.quit, appPaths: directories.map(dir => path.join(dir, APP)) });
       const removed = uninstall({ directories });
       console.log(removed.length ? removed.map(item => `Removed ${item}`).join('\n') : `${APP} is not installed.`);
       return;
@@ -205,4 +215,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { install, uninstall, parseArgs, readManifest, verifyStagedApp, ensureNotRunning, TEAM_ID };
+module.exports = { install, uninstall, parseArgs, readManifest, verifyStagedApp, ensureNotRunning, isRunningAt, TEAM_ID };

@@ -5,7 +5,7 @@ const { tmpdir } = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test } = require('node:test');
-const { install, uninstall, parseArgs, readManifest, ensureNotRunning, TEAM_ID } = require('./caffeinate-install.cjs');
+const { install, uninstall, parseArgs, readManifest, ensureNotRunning, isRunningAt, TEAM_ID } = require('./caffeinate-install.cjs');
 
 function fixture(t) {
   const packageDir = fs.mkdtempSync(path.join(tmpdir(), 'caffeinate-test-'));
@@ -276,4 +276,76 @@ test('a swap that fails after the old app was moved aside rolls back: the old ap
   assert.deepEqual(fs.readdirSync(options.applicationsDir), ['Caffeinate.app']);
   assert.deepEqual(fs.readdirSync(destination), ['old']);
   assert.equal(fs.readFileSync(path.join(destination, 'old'), 'utf8'), 'old app');
+});
+
+// ---------- os argumentos exatos da verificacao ----------
+test('the staged-app verification uses the exact codesign (--verify --deep --strict) and spctl (--assess --type execute) arguments, on the staged copy next to the destination', async t => {
+  const options = fixture(t);
+  const seen = [];
+  const mountRef = {};
+  const fake = fakeRun(options, [], mountRef);
+  const run = (command, args) => {
+    if (command === '/usr/bin/codesign' || command === '/usr/sbin/spctl') seen.push([command, ...args]);
+    else fake(command, args);
+  };
+  await install({ ...options, running: () => false, run, capture: () => teamOutput(TEAM_ID) });
+  assert.equal(seen.length, 2);
+  const [[codesign, ...codesignArgs], [spctl, ...spctlArgs]] = seen;
+  assert.equal(codesign, '/usr/bin/codesign');
+  assert.deepEqual(codesignArgs.slice(0, 3), ['--verify', '--deep', '--strict']);
+  assert.equal(spctl, '/usr/sbin/spctl');
+  assert.deepEqual(spctlArgs.slice(0, 4), ['--assess', '--type', 'execute', '--verbose=2']);
+  for (const staged of [codesignArgs[3], spctlArgs[4]]) {
+    assert.equal(path.dirname(path.dirname(staged)), options.applicationsDir);
+    assert.match(path.basename(path.dirname(staged)), /^\.caffeinate-/);
+    assert.equal(path.basename(staged), 'Caffeinate.app');
+  }
+});
+
+// ---------- app aberto: so conta a copia que esta na pasta de destino ----------
+function psStub(processes) {
+  return (command, args) => {
+    if (command === '/usr/bin/pgrep') return processes.length ? { status: 0, stdout: `${processes.map(p => p.pid).join('\n')}\n`, stderr: '' } : { status: 1, stdout: '', stderr: '' };
+    if (command === '/bin/ps') return { status: 0, stdout: `${processes.find(p => p.pid === args[1]).command}\n`, stderr: '' };
+    throw new Error(`unexpected ${command}`);
+  };
+}
+
+test('isRunningAt: only an instance whose executable is inside one of the given apps counts', () => {
+  const target = '/tmp/x/Applications/Caffeinate.app';
+  assert.equal(isRunningAt([target], psStub([])), false);
+  assert.equal(isRunningAt([target], psStub([{ pid: '10', command: '/Users/me/Applications/Caffeinate.app/Contents/MacOS/caffeinate-tray' }])), false);
+  assert.equal(isRunningAt([target], psStub([{ pid: '10', command: `${target}/Contents/MacOS/caffeinate-tray` }])), true);
+  assert.equal(isRunningAt([target], psStub([
+    { pid: '10', command: '/Users/me/Applications/Caffeinate.app/Contents/MacOS/caffeinate-tray' },
+    { pid: '11', command: `${target}/Contents/MacOS/caffeinate-tray --x` },
+  ])), true);
+  assert.equal(isRunningAt([target], psStub([{ pid: '12', command: `${target}.bak/Contents/MacOS/caffeinate-tray` }])), false, 'a sibling folder with the same prefix is not the target');
+  assert.equal(isRunningAt(['/a/Caffeinate.app', target], psStub([{ pid: '13', command: `${target}/Contents/MacOS/caffeinate-tray` }])), true);
+});
+
+test('install into a temp folder is not blocked by a Caffeinate running from ANOTHER place', async t => {
+  const options = fixture(t);
+  const other = psStub([{ pid: '10', command: '/Users/me/Applications/Caffeinate.app/Contents/MacOS/caffeinate-tray' }]);
+  const destination = await install({ ...options, verify: false, capture: other, run: fakeRun(options, [], {}) });
+  assert.equal(destination, path.join(options.applicationsDir, 'Caffeinate.app'));
+});
+
+test('install is refused when the running instance is the one in the destination, and --quit targets exactly that app path', async t => {
+  const options = fixture(t);
+  const destination = path.join(options.applicationsDir, 'Caffeinate.app');
+  fs.mkdirSync(destination);
+  let alive = true;
+  const stub = psStub([{ pid: '77', command: `${destination}/Contents/MacOS/caffeinate-tray` }]);
+  const capture = (command, args) => (alive ? stub(command, args) : { status: 1, stdout: '', stderr: '' });
+  await assert.rejects(install({ ...options, verify: false, capture, run: () => assert.fail('unexpected native command') }), /Caffeinate is running/);
+  const asked = [];
+  await install({ ...options, verify: false, quit: true, capture, wait: async () => {}, quitApp: appPaths => { asked.push(appPaths); alive = false; }, run: fakeRun(options, [], {}) });
+  assert.deepEqual(asked, [[destination]]);
+});
+
+test('uninstall asks about every given folder (appPaths) before removing', async () => {
+  const seen = [];
+  await ensureNotRunning({ quit: false, appPaths: ['/a/Caffeinate.app', '/b/Caffeinate.app'], running: appPaths => { seen.push(appPaths); return false; } });
+  assert.deepEqual(seen, [['/a/Caffeinate.app', '/b/Caffeinate.app']]);
 });
