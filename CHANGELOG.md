@@ -2,6 +2,12 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
+## [Não lançado / Unreleased]
+
+### Segurança / Security
+- O socket local entre `caffeinatectl` e o app (macOS/Linux) fica em um diretório **só do usuário** (0700, criado ou apertado se já existir e for seu; diretório de outro usuário ou link simbólico é recusado) e o arquivo do socket é 0600. Para caminhos longos o socket vai em `<temp>/caffeinate-<uid>/` (antes, direto no diretório temporário compartilhado). / The local socket between `caffeinatectl` and the app (macOS/Linux) now lives in a **user-only** directory (0700; created, or tightened when it exists and is yours; another user's directory or a symlink is refused) and the socket file is 0600. Long paths use `<temp>/caffeinate-<uid>/` (before, the shared temp dir itself). Windows (named pipe) fica para outro cartão. / Windows (named pipe) is left for another card.
+- `caffeinate-install`: o aviso de "app aberto" só vale para a cópia que está na pasta de destino (e `--quit` fecha exatamente essa cópia); testes cobrem os argumentos exatos de `codesign --verify --deep --strict` e `spctl --assess --type execute`. / The "app is running" check only counts the copy in the destination folder (and `--quit` quits exactly that copy); tests cover the exact `codesign --verify --deep --strict` and `spctl --assess --type execute` arguments.
+
 ## [1.0.1] - 2026-12-01
 
 ### Adicionado / Added
