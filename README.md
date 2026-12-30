@@ -263,6 +263,23 @@ Contribuições: veja [CONTRIBUTING.md](CONTRIBUTING.md). Licença: [MIT](LICENS
 
 ---
 
+## Instalação privada pelo npm / Private install via npm
+
+Para quem recebe o app pelo registro privado do GitHub Packages (Apple Silicon, **notarizado**). Precisa de um token clássico com `read:packages`.
+For people who get the app from the private GitHub Packages registry (Apple Silicon, **notarized**). Needs a classic token with `read:packages`.
+
+```sh
+npm config set @andersonflima:registry https://npm.pkg.github.com
+npm config set //npm.pkg.github.com/:_authToken "$GITHUB_PACKAGES_TOKEN"
+npm i -g @andersonflima/caffeinate
+caffeinate-install             # instala ou atualiza Caffeinate.app (/Applications ou ~/Applications) / install or update
+caffeinate-install --uninstall # remove o app; as regras e os dados ficam / removes the app; rules and data stay
+```
+
+O comando confere o SHA-256 do DMG contra o `manifest.json` antes de montar; se não conferir, nada é instalado. `--dir <pasta>` instala só naquela pasta. / The command checks the DMG's SHA-256 against `manifest.json` before mounting; if it does not match, nothing is installed. `--dir <folder>` installs only there.
+
+**Publicar uma versão (mantenedor) / Publishing a version (maintainer)** — [docs/RELEASE.md](docs/RELEASE.md).
+
 ## English
 
 ### What it does
