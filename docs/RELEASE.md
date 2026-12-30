@@ -10,3 +10,5 @@ O app notarizado é gerado **no Mac do dono** (a identidade *Developer ID* e o p
 Se faltar credencial de notarização, **pare e reporte**: este fluxo nunca cria uma. Reverter = nova versão (um pacote publicado não é reescrito).
 
 **Por que o `.app` é notarizado e grampeado antes do DMG**: o `stapler` grampeia só o que recebe. Se só o DMG fosse grampeado, o app copiado para `/Applications` ficaria sem ticket e o Gatekeeper dependeria da rede. O `release-macos.sh` notariza e grampeia o `.app`, monta o DMG do app já grampeado, notariza e grampeia o DMG, e confere (montado só leitura) `stapler validate`, `codesign --verify` e `spctl -t exec` no app **dentro** do DMG.
+
+**Verificação manual do `--quit` (antes de publicar uma versão que mude o instalador)**: o teste automático confere o AppleScript enviado (`tell application "<caminho do app>" to quit`), mas só um Mac com a interface fora de sandbox prova que ele fecha **só aquela cópia**. Num Mac com o app aberto numa pasta temporária (`TMPDIR` e `CAFFEINATE_DATA_DIR` próprios), rode `caffeinate-install --quit --dir <essa pasta>` e confirme que a cópia do usuário (se houver outra) continua aberta.

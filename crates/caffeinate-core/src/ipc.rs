@@ -18,10 +18,10 @@ pub fn socket_name() -> io::Result<Name<'static>> {
     {
         use interprocess::local_socket::GenericFilePath;
         let dir = crate::ConfigStore::default_dir();
-        ensure_private_dir(&dir)?;
+        ensure_private_dir(&dir, true)?;
         let path = socket_path(&dir);
         if let Some(parent) = path.parent().filter(|parent| *parent != dir) {
-            ensure_private_dir(parent)?;
+            ensure_private_dir(parent, false)?;
         }
         path.to_fs_name::<GenericFilePath>()
     }
@@ -81,39 +81,57 @@ pub fn serve(handler: impl Fn(Command) -> Response + Send + 'static) -> io::Resu
     Ok(())
 }
 
-/// A directory only this user can enter: created `0700` when missing; when it
-/// exists it must be a real directory (never a symlink) owned by this user, and
-/// loose `group`/`other` bits are removed. Another user's directory is refused
+/// A directory only this user can enter: created `0700` when missing, then
+/// (always, also right after creating it, so a path another process won the race
+/// to create is never trusted) checked: a real directory, owned by this user,
+/// loose `group`/`other` bits removed. Another user's directory is refused
 /// instead of used (a shared `/tmp` is where a squatter would plant one).
+///
+/// `follow_user_symlink`: the user's own config directory may be a symlink (a
+/// dotfiles manager); it is resolved and the checks apply to the real target.
+/// The shared-temp fallback directory never follows a symlink.
 #[cfg(unix)]
-fn ensure_private_dir(dir: &std::path::Path) -> io::Result<()> {
-    use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
-    match std::fs::symlink_metadata(dir) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)
-        }
-        Err(error) => Err(error),
-        Ok(meta) => {
-            // SAFETY: geteuid has no preconditions and cannot fail.
-            let me = unsafe { libc::geteuid() };
-            if meta.file_type().is_symlink() || !meta.is_dir() {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    format!("{} is not a plain directory", dir.display()),
-                ));
-            }
-            if meta.uid() != me {
-                return Err(io::Error::new(
-                    io::ErrorKind::PermissionDenied,
-                    format!("{} is owned by another user", dir.display()),
-                ));
-            }
-            if meta.mode() & 0o077 != 0 {
-                std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
-            }
-            Ok(())
-        }
+fn ensure_private_dir(dir: &std::path::Path, follow_user_symlink: bool) -> io::Result<()> {
+    use std::os::unix::fs::DirBuilderExt;
+    let is_symlink = std::fs::symlink_metadata(dir)
+        .map(|meta| meta.file_type().is_symlink())
+        .unwrap_or(false);
+    let resolved;
+    let dir = if follow_user_symlink && is_symlink {
+        resolved = std::fs::canonicalize(dir)?;
+        resolved.as_path()
+    } else {
+        dir
+    };
+    match std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+        Err(error) => return Err(error),
     }
+    verify_private_dir(dir)
+}
+
+#[cfg(unix)]
+fn verify_private_dir(dir: &std::path::Path) -> io::Result<()> {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let meta = std::fs::symlink_metadata(dir)?;
+    if meta.file_type().is_symlink() || !meta.is_dir() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("{} is not a plain directory", dir.display()),
+        ));
+    }
+    // SAFETY: geteuid has no preconditions and cannot fail.
+    if meta.uid() != unsafe { libc::geteuid() } {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!("{} is owned by another user", dir.display()),
+        ));
+    }
+    if meta.mode() & 0o077 != 0 {
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(())
 }
 
 /// Socket file mode 0600 (only the owner may connect).
@@ -191,16 +209,18 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let base = tempfile::tempdir().expect("tempdir");
         let fresh = base.path().join("a").join("b");
-        ensure_private_dir(&fresh).expect("create");
+        ensure_private_dir(&fresh, false).expect("create");
         for dir in [&fresh, fresh.parent().expect("parent")] {
             let mode = std::fs::metadata(dir).expect("meta").permissions().mode() & 0o777;
             assert_eq!(mode, 0o700, "{}", dir.display());
         }
-        std::fs::set_permissions(&fresh, std::fs::Permissions::from_mode(0o755)).expect("chmod");
-        ensure_private_dir(&fresh).expect("tighten");
-        let mode = std::fs::metadata(&fresh).expect("meta").permissions().mode() & 0o777;
-        assert_eq!(mode, 0o700);
-        ensure_private_dir(&fresh).expect("idempotent");
+        for loose in [0o755, 0o705, 0o770, 0o777] {
+            std::fs::set_permissions(&fresh, std::fs::Permissions::from_mode(loose)).expect("chmod");
+            ensure_private_dir(&fresh, false).expect("tighten");
+            let mode = std::fs::metadata(&fresh).expect("meta").permissions().mode() & 0o777;
+            assert_eq!(mode, 0o700, "from {loose:o}");
+        }
+        ensure_private_dir(&fresh, false).expect("idempotent");
     }
 
     #[test]
@@ -211,10 +231,10 @@ mod tests {
         std::fs::create_dir(&real).expect("dir");
         let link = base.path().join("link");
         std::os::unix::fs::symlink(&real, &link).expect("symlink");
-        assert!(ensure_private_dir(&link).is_err(), "symlink to a directory");
+        assert!(ensure_private_dir(&link, false).is_err(), "symlink to a directory");
         let file = base.path().join("file");
         std::fs::write(&file, b"x").expect("file");
-        assert!(ensure_private_dir(&file).is_err(), "plain file");
+        assert!(ensure_private_dir(&file, true).is_err(), "plain file");
     }
 
     #[test]
@@ -239,11 +259,68 @@ mod tests {
             return; // como root "/" e dele: o teste so faz sentido para um usuario comum
         }
         // "/" e do root: tem de ser recusado ANTES de qualquer chmod.
-        let error = ensure_private_dir(Path::new("/")).expect_err("another user's dir");
+        let error = ensure_private_dir(Path::new("/"), false).expect_err("another user's dir");
         assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
         assert!(
             error.to_string().contains("owned by another user"),
             "refused for the owner, not by a later chmod failure: {error}"
         );
+    }
+
+    #[test]
+    fn two_threads_creating_the_same_private_dir_both_succeed_and_leave_it_0700() {
+        use super::ensure_private_dir;
+        use std::os::unix::fs::PermissionsExt;
+        for round in 0..20 {
+            let base = tempfile::tempdir().expect("tempdir");
+            let dir = base.path().join(format!("race-{round}")).join("d");
+            let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
+            let handles: Vec<_> = (0..2)
+                .map(|_| {
+                    let (dir, barrier) = (dir.clone(), barrier.clone());
+                    std::thread::spawn(move || {
+                        barrier.wait();
+                        ensure_private_dir(&dir, false)
+                    })
+                })
+                .collect();
+            for handle in handles {
+                handle.join().expect("thread").expect("ensure");
+            }
+            let mode = std::fs::metadata(&dir).expect("meta").permissions().mode() & 0o777;
+            assert_eq!(mode, 0o700);
+        }
+    }
+
+    #[test]
+    fn a_user_config_symlink_is_resolved_and_the_real_target_is_checked_and_tightened() {
+        use super::ensure_private_dir;
+        use std::os::unix::fs::PermissionsExt;
+        let base = tempfile::tempdir().expect("tempdir");
+        let target = base.path().join("dotfiles").join("caffeinate");
+        std::fs::create_dir_all(&target).expect("target");
+        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        let link = base.path().join("config-link");
+        std::os::unix::fs::symlink(&target, &link).expect("symlink");
+        ensure_private_dir(&link, true).expect("follows the user's own symlink");
+        let mode = std::fs::metadata(&target).expect("meta").permissions().mode() & 0o777;
+        assert_eq!(mode, 0o700, "the real target is the one tightened");
+        assert!(
+            std::fs::symlink_metadata(&link).expect("meta").file_type().is_symlink(),
+            "the link itself stays a link"
+        );
+        assert!(
+            ensure_private_dir(&link, false).is_err(),
+            "the shared-temp fallback never follows a symlink"
+        );
+    }
+
+    #[test]
+    fn a_dangling_config_symlink_is_refused() {
+        use super::ensure_private_dir;
+        let base = tempfile::tempdir().expect("tempdir");
+        let link = base.path().join("dangling");
+        std::os::unix::fs::symlink(base.path().join("nao-existe"), &link).expect("symlink");
+        assert!(ensure_private_dir(&link, true).is_err());
     }
 }
