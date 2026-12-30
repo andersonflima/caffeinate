@@ -19,3 +19,8 @@ Package.resolved.orig
 .crow/
 .agent/
 tmp/
+node_modules/
+target/
+src-tauri/gen/
+assets/icons/*.png
+!assets/icons/app-icon.png

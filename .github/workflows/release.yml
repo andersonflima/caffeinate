@@ -1,0 +1,114 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  app:
+    name: app (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos-universal
+            os: macos-latest
+            args: --target universal-apple-darwin --bundles app,dmg
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
+          - name: windows-x64
+            os: windows-latest
+            args: --bundles msi,nsis
+            targets: ""
+          - name: linux-x64
+            os: ubuntu-22.04
+            args: --bundles appimage,deb
+            targets: ""
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.targets }}
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: npm ci
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: Caffeinate ${{ github.ref_name }}
+          releaseBody: "Builds não assinados / unsigned builds. Veja / see README → Instalação / Install."
+          releaseDraft: false
+          prerelease: false
+          args: ${{ matrix.args }}
+
+  cli:
+    name: caffeinatectl (${{ matrix.name }})
+    needs: app
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos-universal
+            os: macos-latest
+          - name: windows-x64
+            os: windows-latest
+          - name: linux-x64
+            os: ubuntu-22.04
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build (macOS universal)
+        if: runner.os == 'macOS'
+        run: |
+          cargo build --locked --release -p caffeinatectl --target aarch64-apple-darwin
+          cargo build --locked --release -p caffeinatectl --target x86_64-apple-darwin
+          mkdir -p dist
+          lipo -create -output dist/caffeinatectl \
+            target/aarch64-apple-darwin/release/caffeinatectl target/x86_64-apple-darwin/release/caffeinatectl
+          tar -C dist -czf caffeinatectl-${{ matrix.name }}.tar.gz caffeinatectl
+
+      - name: Build (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          cargo build --locked --release -p caffeinatectl
+          tar -C target/release -czf caffeinatectl-${{ matrix.name }}.tar.gz caffeinatectl
+
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cargo build --locked --release -p caffeinatectl
+          Compress-Archive -Path target/release/caffeinatectl.exe -DestinationPath caffeinatectl-${{ matrix.name }}.zip
+
+      - name: Upload to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ github.ref_name }}" caffeinatectl-${{ matrix.name }}.* --clobber

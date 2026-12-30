@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Caffeinate</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="popover.css">
+</head>
+<body class="popover">
+  <main id="pop" aria-label="Caffeinate">
+    <header class="pop-head">
+      <div class="pop-status">
+        <span id="status-dot" class="dot" aria-hidden="true"></span>
+        <span id="summary" aria-live="polite"></span>
+      </div>
+      <label class="pop-row switch-row">
+        <strong data-s="enabled"></strong>
+        <input type="checkbox" role="switch" id="enabled">
+      </label>
+    </header>
+
+    <div class="pop-pause" role="group">
+      <button type="button" id="resume" class="primary" data-s="resumeNow" hidden></button>
+      <button type="button" data-action="pause30" data-s="pause30"></button>
+      <button type="button" data-action="pause60" data-s="pause60"></button>
+      <button type="button" data-action="pauseTomorrow" data-s="pauseTomorrow"></button>
+    </div>
+
+    <section aria-labelledby="pop-rules-h">
+      <h2 id="pop-rules-h" data-s="rules"></h2>
+      <ul id="pop-rules" class="pop-rules"></ul>
+      <p id="pop-empty" class="empty" data-s="noRules" hidden></p>
+    </section>
+
+    <footer class="pop-foot">
+      <label class="pop-row switch-row">
+        <span data-s="launchAtLogin"></span>
+        <input type="checkbox" role="switch" id="autostart">
+      </label>
+      <div class="pop-actions">
+        <button type="button" data-action="openRules" data-s="rulesWindow"></button>
+        <button type="button" data-action="quit" data-s="quit"></button>
+      </div>
+    </footer>
+  </main>
+  <script src="rules-common.js"></script>
+  <script src="popover.js"></script>
+</body>
+</html>

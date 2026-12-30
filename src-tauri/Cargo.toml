@@ -1,0 +1,42 @@
+[package]
+name = "caffeinate-tray"
+description = "Caffeinate: tray/menu-bar app that keeps the computer awake by rules."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+default-run = "caffeinate-tray"
+
+[lib]
+name = "caffeinate_tray_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "caffeinate-tray"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+caffeinate-core = { workspace = true, features = ["ipc"] }
+caffeinate-platform.workspace = true
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-deep-link = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+serde.workspace = true
+serde_json.workspace = true
+time.workspace = true
+uuid.workspace = true
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+sys-locale = "0.3"
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+dark-light = "2"
+
+[lints]
+workspace = true
