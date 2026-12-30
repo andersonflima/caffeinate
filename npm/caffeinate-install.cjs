@@ -31,36 +31,49 @@ function verifyStagedApp(stagedApp, { run, capture: cap }) {
   run('/usr/sbin/spctl', ['--assess', '--type', 'execute', '--verbose=2', stagedApp], { stdio: 'inherit' });
 }
 
-// o Caffeinate esta aberto A PARTIR de uma destas pastas de app? (pgrep pelo nome do processo + o caminho do executavel de cada um: outra copia aberta em outro lugar nao conta)
+// caminho canonico (resolve symlinks, ex. /var/folders -> /private/var); se nao existir, o proprio caminho
+function real(p) {
+  try {
+    return fs.realpathSync(p);
+  } catch {
+    return path.resolve(p);
+  }
+}
+
+// o Caffeinate esta aberto A PARTIR de uma destas pastas de app? (pgrep pelo nome do processo + o caminho CANONICO do app de cada um, tirado do executavel: outra copia aberta em outro lugar
+// nao conta, e um caminho equivalente por symlink conta)
 function isRunningAt(appPaths, cap = capture) {
   const found = cap('/usr/bin/pgrep', ['-x', PROCESS]);
   if (found.status !== 0) return false;
-  const roots = appPaths.map(appPath => `${appPath}/Contents/MacOS/`);
+  const targets = new Set(appPaths.map(real));
   for (const pid of found.stdout.split(/\s+/).filter(item => /^\d+$/.test(item))) {
     const command = cap('/bin/ps', ['-p', pid, '-o', 'command=']).stdout.trim();
-    if (roots.some(root => command.startsWith(root))) return true;
+    const marker = '/Contents/MacOS/';
+    const at = command.indexOf(marker);
+    if (at < 0) continue;
+    if (targets.has(real(command.slice(0, at)))) return true;
   }
   return false;
 }
 
-// fecha o app em execucao: recusa (padrao) ou, com --quit, pede para ele sair e espera ate ~10 s
+// fecha o app em execucao: recusa (padrao) ou, com --quit, pede para sair SO as copias que estao abertas (nao as outras pastas dadas) e espera ate ~10 s
 async function ensureNotRunning({ quit, appPaths, running = isRunningAt, quitApp = defaultQuit, wait = ms => new Promise(r => setTimeout(r, ms)) }) {
-  if (!running(appPaths)) return;
+  const open = appPaths.filter(appPath => running([appPath]));
+  if (open.length === 0) return;
   if (!quit) {
     throw new Error('Caffeinate is running. Quit it from its menu-bar icon and run this again, or run caffeinate-install --quit.');
   }
-  quitApp(appPaths);
+  quitApp(open);
   for (let i = 0; i < 20; i += 1) {
     await wait(500);
-    if (!running(appPaths)) return;
+    if (!appPaths.some(appPath => running([appPath]))) return;
   }
   throw new Error('Caffeinate did not quit in time. Quit it manually and run this again.');
 }
 
-// pede para SAIR so a copia que esta nas pastas dadas (pelo caminho do app, nao pelo bundle id, que fecharia qualquer copia aberta)
-function defaultQuit(appPaths) {
+function defaultQuit(appPaths, cap = capture) {
   for (const appPath of appPaths) {
-    capture('/usr/bin/osascript', ['-e', `tell application "${appPath.replace(/["\\]/g, '')}" to quit`]);
+    cap('/usr/bin/osascript', ['-e', `tell application "${appPath.replace(/["\\]/g, '')}" to quit`]);
   }
 }
 
@@ -215,4 +228,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { install, uninstall, parseArgs, readManifest, verifyStagedApp, ensureNotRunning, isRunningAt, TEAM_ID };
+module.exports = { install, uninstall, parseArgs, readManifest, verifyStagedApp, ensureNotRunning, isRunningAt, defaultQuit, TEAM_ID };

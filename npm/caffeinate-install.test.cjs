@@ -5,7 +5,7 @@ const { tmpdir } = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test } = require('node:test');
-const { install, uninstall, parseArgs, readManifest, ensureNotRunning, isRunningAt, TEAM_ID } = require('./caffeinate-install.cjs');
+const { install, uninstall, parseArgs, readManifest, ensureNotRunning, isRunningAt, defaultQuit, TEAM_ID } = require('./caffeinate-install.cjs');
 
 function fixture(t) {
   const packageDir = fs.mkdtempSync(path.join(tmpdir(), 'caffeinate-test-'));
@@ -227,7 +227,7 @@ test('--quit that does not work in time fails and keeps the old app', async t =>
 });
 
 test('not running: ensureNotRunning does nothing', async () => {
-  await ensureNotRunning({ quit: false, running: () => false });
+  await ensureNotRunning({ quit: false, appPaths: ['/a/Caffeinate.app'], running: () => false });
 });
 
 // ---------- desinstalar tambem tira o LaunchAgent ----------
@@ -347,5 +347,46 @@ test('install is refused when the running instance is the one in the destination
 test('uninstall asks about every given folder (appPaths) before removing', async () => {
   const seen = [];
   await ensureNotRunning({ quit: false, appPaths: ['/a/Caffeinate.app', '/b/Caffeinate.app'], running: appPaths => { seen.push(appPaths); return false; } });
-  assert.deepEqual(seen, [['/a/Caffeinate.app', '/b/Caffeinate.app']]);
+  assert.deepEqual(seen, [['/a/Caffeinate.app'], ['/b/Caffeinate.app']]);
+});
+
+// ---------- --quit so fecha as copias abertas ----------
+test('with two folders (uninstall) --quit asks to quit ONLY the copy that is open, and waits for it', async () => {
+  const open = new Set(['/a/Caffeinate.app']);
+  const asked = [];
+  await ensureNotRunning({
+    quit: true,
+    appPaths: ['/a/Caffeinate.app', '/b/Caffeinate.app'],
+    running: ([appPath]) => open.has(appPath),
+    quitApp: appPaths => { asked.push(appPaths); open.clear(); },
+    wait: async () => {},
+  });
+  assert.deepEqual(asked, [['/a/Caffeinate.app']]);
+});
+
+test('nothing open: --quit asks nobody', async () => {
+  await ensureNotRunning({ quit: true, appPaths: ['/a/Caffeinate.app'], running: () => false, quitApp: () => assert.fail('nobody to quit'), wait: async () => {} });
+});
+
+test('defaultQuit sends one osascript per path, by the app PATH (not the bundle id), and strips quotes from the path', () => {
+  const calls = [];
+  defaultQuit(['/Applications/Caffeinate.app', '/tmp/we"ird/Caffeinate.app'], (command, args) => { calls.push([command, ...args]); return { status: 0, stdout: '', stderr: '' }; });
+  assert.deepEqual(calls, [
+    ['/usr/bin/osascript', '-e', 'tell application "/Applications/Caffeinate.app" to quit'],
+    ['/usr/bin/osascript', '-e', 'tell application "/tmp/weird/Caffeinate.app" to quit'],
+  ]);
+});
+
+// ---------- caminho canonico ----------
+test('isRunningAt matches an equivalent path through a symlink (the real path of the process vs the target)', t => {
+  const options = fixture(t);
+  const real = path.join(options.packageDir, 'real', 'Caffeinate.app');
+  fs.mkdirSync(path.join(real, 'Contents', 'MacOS'), { recursive: true });
+  const link = path.join(options.packageDir, 'link');
+  fs.symlinkSync(path.join(options.packageDir, 'real'), link);
+  const viaLink = path.join(link, 'Caffeinate.app');
+  // o processo foi aberto pelo caminho real e o destino e dado pelo symlink, e o inverso
+  assert.equal(isRunningAt([viaLink], psStub([{ pid: '1', command: `${real}/Contents/MacOS/caffeinate-tray` }])), true);
+  assert.equal(isRunningAt([real], psStub([{ pid: '1', command: `${viaLink}/Contents/MacOS/caffeinate-tray` }])), true);
+  assert.equal(isRunningAt([path.join(options.packageDir, 'other', 'Caffeinate.app')], psStub([{ pid: '1', command: `${real}/Contents/MacOS/caffeinate-tray` }])), false);
 });
